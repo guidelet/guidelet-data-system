@@ -24,7 +24,7 @@ share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
-MANIFEST
+manifests
 
 # PyInstaller
 #   Usually these files are written by a python script from a template
@@ -36,7 +36,7 @@ MANIFEST
 pip-log.txt
 pip-delete-this-directory.txt
 
-# Unit test / coverage reports
+# Unit tests / coverage reports
 htmlcov/
 .tox/
 .nox/
@@ -216,3 +216,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Data
+/data/*
+!/data/.gitkeep
+/lib/
+/acc_out/
+/warehouse/
+*.parquet
+*.tar.gz
+*.tar
+*.zip
+*.duckdb
+*.duckdb.wal
+
+# Docker bind mounts
+/pgdata/
+/metabase-data/
+
+# Secrets / OS
+*.pem
+*.key
+.DS_Store
+Thumbs.db
