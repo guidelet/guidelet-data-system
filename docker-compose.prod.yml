@@ -1,0 +1,21 @@
+# app.env: CD ghi từ GitHub Secrets. .env: chỉ chứa IMAGE_TAG, do deploy.sh ghi.
+x-prod-env: &prod-env
+  env_file: app.env
+
+services:
+  db:
+    <<: *prod-env
+
+  app:
+    <<: *prod-env
+    image: ghcr.io/<github-owner>/guidelet-data-system:${IMAGE_TAG:?Thiếu IMAGE_TAG}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"   # kiểm cổng trống trước (mục 0.2)
+
+  metabase:
+    <<: *prod-env
+    environment:
+      JAVA_OPTS: "-Xmx1g"
+    ports:
+      - "127.0.0.1:3000:3000"

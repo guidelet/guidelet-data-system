@@ -1,0 +1,36 @@
+# Git và CI
+.git
+.github
+.gitignore
+.gitattributes
+
+# Secret — không bao giờ vào image
+.env
+.env.*
+!.env.example
+app.env*
+
+# Dữ liệu lớn
+data/
+manifests/
+*.parquet
+*.tar.gz
+*.tar
+*.zip
+*.duckdb
+*.dump
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# IDE
+.idea/
+.vscode/
+
+# Docker (không cần trong image app)
+docker-compose*.yml
