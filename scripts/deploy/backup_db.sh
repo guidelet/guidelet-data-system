@@ -2,6 +2,7 @@
 # Dump DB nghiệp vụ (warehouse + nhãn) và DB của Metabase.
 # Cron gọi hằng ngày; deploy.sh gọi trước mỗi migration.
 set -euo pipefail
+umask 027   # file dump mới: chủ sở hữu đọc/ghi, nhóm guidelet chỉ đọc, người ngoài không đọc được
 
 APP_DIR=/srv/guidelet/app
 BACKUP_DIR=/srv/guidelet/backups
