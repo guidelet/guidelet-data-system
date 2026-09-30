@@ -45,7 +45,7 @@ from pathlib import Path, PurePosixPath
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-SCRIPT_VERSION = "1.0.0"
+SCRIPT_VERSION = "1.0.1"
 ROOT = "Project_CodeNet"
 
 # Con số kỳ vọng khi KHÔNG lọc.
@@ -439,6 +439,10 @@ def main(argv: list[str] | None = None) -> int:
         with tarfile.open(fileobj=stream, mode="r|*") as tar:
             for member in tar:
                 ing.handle(member, tar)
+                # tarfile giữ MỌI TarInfo đã đọc trong tar.members, kể cả ở chế độ luồng.
+                # Với ~14 triệu mục, danh sách này chiếm vài GB RAM (đã gây OOM ngày 30/09).
+                # Chế độ luồng không quay lại mục cũ nên xóa sau mỗi mục là an toàn.
+                tar.members = []
                 members += 1
                 if members % args.progress_every == 0:
                     elapsed = time.time() - started
