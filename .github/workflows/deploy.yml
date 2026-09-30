@@ -1,0 +1,109 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Tên image viết thường (Docker bắt buộc)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/guidelet-data-system" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: prod
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Tạo app.env từ GitHub Secrets
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          # Chặn ký tự làm hỏng file env: Compose thay biến với '$', nháy làm lệch giá trị
+          for name in POSTGRES_PASSWORD SECRET_KEY LLM_API_KEY; do
+            value="${!name}"
+            if [[ -z "$value" || ! "$value" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Secret $name rỗng hoặc có ký tự ngoài [A-Za-z0-9._-]"
+              exit 1
+            fi
+          done
+          umask 077
+          {
+            echo "POSTGRES_USER=guidelet"
+            echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
+            echo "POSTGRES_DB=guidelet"
+            echo "POSTGRES_HOST=db"
+            echo "SECRET_KEY=$SECRET_KEY"
+            echo "LLM_API_KEY=$LLM_API_KEY"
+            # Nháy đơn quanh EOF: ${...} được ghi nguyên văn, Compose thay khi đọc file
+            cat <<'EOF'
+          MB_DB_TYPE=postgres
+          MB_DB_DBNAME=metabase
+          MB_DB_PORT=5432
+          MB_DB_HOST=db
+          MB_DB_USER=${POSTGRES_USER}
+          MB_DB_PASS=${POSTGRES_PASSWORD}
+          EOF
+          } > app.env.new
+
+      - name: Chuẩn bị khóa SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Chép compose, app.env và script lên VPS
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          SCP=(scp -P "$PORT" -i ~/.ssh/deploy_key -o BatchMode=yes)
+          "${SCP[@]}" docker-compose.yml docker-compose.prod.yml app.env.new "$TARGET:/srv/guidelet/app/"
+          "${SCP[@]}" -r docker "$TARGET:/srv/guidelet/app/"
+          "${SCP[@]}" scripts/deploy/*.sh "$TARGET:/srv/guidelet/scripts/"
+          rm -f app.env.new
+
+      - name: Deploy trên VPS
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          # Gọi qua bash, không chmod: chmod lỗi nếu script thuộc user khác (#11)
+          ssh -p "$PORT" -i ~/.ssh/deploy_key -o BatchMode=yes "$TARGET" \
+            "TAG=$TAG bash /srv/guidelet/scripts/deploy.sh"
