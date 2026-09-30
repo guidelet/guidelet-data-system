@@ -8,7 +8,7 @@ services:
 
   app:
     <<: *prod-env
-    image: ghcr.io/<github-owner>/guidelet-data-system:${IMAGE_TAG:?Thiếu IMAGE_TAG}
+    image: ghcr.io/hauuto/guidelet-data-system:${IMAGE_TAG:?Thiếu IMAGE_TAG}
     restart: unless-stopped
     ports:
       - "127.0.0.1:5000:5000"   # kiểm cổng trống trước (mục 0.2)
