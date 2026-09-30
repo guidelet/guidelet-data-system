@@ -1,0 +1,34 @@
+import logging
+
+from flask import Flask, jsonify
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from .config import load_config
+from .extensions import db, migrate
+
+log = logging.getLogger(__name__)
+
+
+def create_app(overrides: dict | None = None) -> Flask:
+    app = Flask(__name__)
+    app.config.from_mapping(load_config())
+    if overrides:
+        app.config.from_mapping(overrides)
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+
+    from . import models  # noqa: F401  — để Alembic phát hiện bảng
+
+    @app.get("/healthz")
+    def healthz():
+        try:
+            db.session.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            # Ghi chi tiết vào log, không trả chuỗi lỗi (có thể chứa host/user) ra ngoài
+            log.exception("healthz: không kết nối được DB")
+            return jsonify(status="error", db="unreachable"), 503
+        return jsonify(status="ok", db="ok")
+
+    return app
