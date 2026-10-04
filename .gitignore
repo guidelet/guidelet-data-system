@@ -6,7 +6,6 @@
 app.env*
 data/
 datasets/
-manifests/
 *.parquet
 *.tar.gz
 *.zip
