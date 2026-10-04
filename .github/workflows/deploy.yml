@@ -5,25 +5,27 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
-
+  workflow_dispatch:
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 jobs:
   deploy:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
-    runs-on: ubuntu-latest
+    if: >-
+      ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+       || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
+    runs-on: ubuntu-24.04
     environment: production
     permissions:
       contents: read
       packages: write
     env:
-      TAG: ${{ github.event.workflow_run.head_sha }}
+      TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Tên image viết thường (Docker bắt buộc)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/guidelet-data-system" >> "$GITHUB_ENV"
@@ -84,7 +86,7 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
@@ -97,6 +99,7 @@ jobs:
           "${SCP[@]}" docker-compose.yml docker-compose.prod.yml app.env.new "$TARGET:/srv/guidelet/app/"
           "${SCP[@]}" -r docker "$TARGET:/srv/guidelet/app/"
           "${SCP[@]}" scripts/deploy/*.sh "$TARGET:/srv/guidelet/scripts/"
+          "${SCP[@]}" pipelines/codenet/*.py pipelines/codenet/*.lock "$TARGET: /srv/guidelet/scripts/"
           rm -f app.env.new
 
       - name: Deploy trên VPS
