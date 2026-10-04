@@ -1,0 +1,100 @@
+{
+  "status": "complete",
+  "error": null,
+  "started_at": "2026-09-30T22:47:26+07:00",
+  "finished_at": "2026-09-30T23:48:31+07:00",
+  "duration_seconds": 3665.4,
+  "input": {
+    "path": "/srv/guidelet/lake/raw/Project_CodeNet.tar.gz",
+    "size_bytes": 8343137473,
+    "bytes_read": 8343137473,
+    "sha256": "7e96620307f874269a62cc0225f2a5a13d2de2b3c368cf61319c87ec276620fb"
+  },
+  "parameters": {
+    "input": "/srv/guidelet/lake/raw/Project_CodeNet.tar.gz",
+    "output": "/srv/guidelet/staging/codenet",
+    "include_code": true,
+    "max_id": null,
+    "languages": null,
+    "shard_rows": 50000,
+    "shard_mb": 64,
+    "compression": "zstd",
+    "no_hash": false,
+    "force": false
+  },
+  "tar_members": 14028302,
+  "counts": {
+    "descriptions": 3999,
+    "code_files_seen": 13916868,
+    "code_rows": 13916868,
+    "metadata_files": 4053,
+    "submission_rows": 13916868,
+    "problem_list_rows": 4053
+  },
+  "shards": {
+    "submissions": 279,
+    "code": 303
+  },
+  "skipped": {
+    "not_regular_file": 63172,
+    "readme": 1,
+    "derived": 40208
+  },
+  "filtered": {},
+  "decode": {},
+  "submission_header": [
+    "submission_id",
+    "problem_id",
+    "user_id",
+    "date",
+    "language",
+    "original_language",
+    "filename_ext",
+    "status",
+    "cpu_time",
+    "memory",
+    "code_size",
+    "accuracy"
+  ],
+  "submission_header_variants": {
+    "submission_id,problem_id,user_id,date,language,original_language,filename_ext,status,cpu_time,memory,code_size,accuracy": 4053
+  },
+  "problem_list_header": [
+    "id",
+    "name",
+    "dataset",
+    "time_limit",
+    "memory_limit",
+    "rating",
+    "tags",
+    "complexity"
+  ],
+  "checks": {
+    "metadata_files": {
+      "expected": 4053,
+      "actual": 4053,
+      "ok": true
+    },
+    "descriptions": {
+      "expected": 3999,
+      "actual": 3999,
+      "ok": true
+    },
+    "submission_rows": {
+      "expected": 13916868,
+      "actual": 13916868,
+      "ok": true
+    },
+    "code_files": {
+      "expected": 13917669,
+      "actual": 13916868,
+      "ok": false
+    }
+  },
+  "versions": {
+    "python": "3.12.3",
+    "pyarrow": "25.0.1",
+    "numpy": "2.3.5",
+    "script": "1.0.1"
+  }
+}

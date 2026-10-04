@@ -1,0 +1,7 @@
+url=https://codait-cos-dax.s3.us.cloud-object-storage.appdomain.cloud/dax-project-codenet/1.0.0/Project_CodeNet.tar.gz
+content_length=8343137473
+etag=74257cf20935cb2827f01a9652eaa1b9-1592
+last_modified=Wed, 05 May 2021 21:13:40 GMT
+downloaded_at=2026-09-28T09:58:52+07:00
+tool=aria2c -x 8 -s 8
+gzip_test=OK
