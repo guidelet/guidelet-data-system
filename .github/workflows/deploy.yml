@@ -99,7 +99,7 @@ jobs:
           "${SCP[@]}" docker-compose.yml docker-compose.prod.yml app.env.new "$TARGET:/srv/guidelet/app/"
           "${SCP[@]}" -r docker "$TARGET:/srv/guidelet/app/"
           "${SCP[@]}" scripts/deploy/*.sh "$TARGET:/srv/guidelet/scripts/"
-          "${SCP[@]}" pipelines/codenet/*.py pipelines/codenet/*.lock "$TARGET: /srv/guidelet/scripts/"
+          "${SCP[@]}" pipelines/codenet/*.py pipelines/codenet/*.lock "$TARGET:/srv/guidelet/scripts/"
           rm -f app.env.new
 
       - name: Deploy trên VPS
