@@ -30,7 +30,7 @@ services:
         condition: service_healthy
 
   metabase:
-    image: metabase/metabase:latest   # đổi sang tag cụ thể sau lần chạy đầu (C8)
+    image: metabase/metabase:v0.63.18.5   # đổi sang tag cụ thể sau lần chạy đầu (C8)
     restart: unless-stopped
     <<: *logging
     depends_on:
