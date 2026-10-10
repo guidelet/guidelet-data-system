@@ -1,6 +1,6 @@
 from typing import Optional
 from datetime import datetime
-from sqlalchemy import String, Float, SmallInteger, BigInteger, Boolean, CheckConstraint, ForeignKey, UniqueConstraint, ForeignKeyConstraint, DateTime, Enum as SQLEnum
+from sqlalchemy import String, Float, SmallInteger, Integer, BigInteger, Boolean, CheckConstraint, ForeignKey, UniqueConstraint, ForeignKeyConstraint, DateTime, Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from sqlalchemy.dialects.postgresql import JSONB
