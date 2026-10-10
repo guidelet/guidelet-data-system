@@ -1,6 +1,6 @@
 import pytest
 from sqlalchemy.exc import IntegrityError
-from app.models.types import ComplexityKind, DataTier, SourcePlatform, License, TestCoverage
+from app.models.types import ComplexityKind, DataTier, SourcePlatform, License, TestCoverage as CovEnum
 from app.models.seed import BaseTechnique, RubricConfig
 from app.models.warehouse import Problem
 from app.models.label import QualityScore
@@ -53,12 +53,12 @@ def test_problem_unique_natural_key(db_session):
     p1 = Problem(
         id="prob1", title="A", statement="B", tier=DataTier.BULK,
         sourcePlatform=SourcePlatform.CODENET, sourceId="s1", license=License.MIT,
-        testCoverage=TestCoverage.NONE, specialJudge=False
+        testCoverage=CovEnum.NONE, specialJudge=False
     )
     p2 = Problem(
         id="prob2", title="C", statement="D", tier=DataTier.BULK,
         sourcePlatform=SourcePlatform.CODENET, sourceId="s1", # Cố tình trùng khóa tự nhiên
-        license=License.MIT, testCoverage=TestCoverage.NONE, specialJudge=False
+        license=License.MIT, testCoverage=CovEnum.NONE, specialJudge=False
     )
     db_session.add_all([p1, p2])
     with pytest.raises(IntegrityError) as exc:
