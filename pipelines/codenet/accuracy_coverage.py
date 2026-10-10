@@ -39,23 +39,46 @@ log = logging.getLogger("accuracy_coverage")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("staging", help="Thư mục đầu ra của codenet_ingest.py")
     p.add_argument("-o", "--output", required=True, help="Thư mục ghi kết quả")
-    p.add_argument("--id-max", type=int, default=2533, help="Số hiệu bài cuối của dải AIZU (mặc định 2533)")
-    p.add_argument("--git-sha", default=None, help="Commit của repo khi chạy, ghi vào summary.json")
-    p.add_argument("--check-japanese", action="store_true",
-                   help="Đếm file mã nguồn AIZU có chữ Nhật (quét bảng code, chậm)")
-    p.add_argument("--real-error-statuses", default="Wrong Answer,Runtime Error,Output Limit Exceeded",
-                   help="Status thuộc nhóm 'lỗi thật' của 01_THANG_DO C.4 (WA, RTE, OLE), phân tách bằng dấu phẩy")
-    p.add_argument("--threads", type=int, default=2, help="Số luồng DuckDB (VPS có 2 vCPU)")
-    p.add_argument("--memory-limit", default="1GB", help="Giới hạn RAM của DuckDB (VPS có 3,8 GB)")
+    p.add_argument(
+        "--id-max",
+        type=int,
+        default=2533,
+        help="Số hiệu bài cuối của dải AIZU (mặc định 2533)",
+    )
+    p.add_argument(
+        "--git-sha", default=None, help="Commit của repo khi chạy, ghi vào summary.json"
+    )
+    p.add_argument(
+        "--check-japanese",
+        action="store_true",
+        help="Đếm file mã nguồn AIZU có chữ Nhật (quét bảng code, chậm)",
+    )
+    p.add_argument(
+        "--real-error-statuses",
+        default="Wrong Answer,Runtime Error,Output Limit Exceeded",
+        help="Status thuộc nhóm 'lỗi thật' của 01_THANG_DO C.4 (WA, RTE, OLE), phân tách bằng dấu phẩy",
+    )
+    p.add_argument(
+        "--threads", type=int, default=2, help="Số luồng DuckDB (VPS có 2 vCPU)"
+    )
+    p.add_argument(
+        "--memory-limit", default="1GB", help="Giới hạn RAM của DuckDB (VPS có 3,8 GB)"
+    )
     return p.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stderr)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        stream=sys.stderr,
+    )
 
     staging = Path(args.staging)
     sub_glob = staging / "submissions" / "*.parquet"
@@ -133,14 +156,18 @@ def main(argv: list[str] | None = None) -> int:
     # --- Ba giả định của S4 tầng hai (EDA-CodeNet-ba-diem-treo mục 2), chỉ nhóm lỗi thật, dải AIZU ---
     real_err = [s.strip() for s in args.real_error_statuses.split(",") if s.strip()]
     # VIEW không nhận tham số prepared, nên ghép literal đã escape dấu nháy đơn
-    status_list = ", ".join("'" + x.replace("'", "''") + "'" for x in real_err) or "NULL"
+    status_list = (
+        ", ".join("'" + x.replace("'", "''") + "'" for x in real_err) or "NULL"
+    )
     con.execute(
         f"""CREATE VIEW real_err AS
             SELECT *, acc_pass::DOUBLE / NULLIF(acc_total, 0) AS pass_rate
             FROM sub WHERE pid <= {id_max} AND status IN ({status_list})"""
     )
     # (a) độ phủ accuracy trong nhóm lỗi thật
-    re_total, re_with_acc = con.execute("SELECT count(*), count(acc) FROM real_err").fetchone()
+    re_total, re_with_acc = con.execute(
+        "SELECT count(*), count(acc) FROM real_err"
+    ).fetchone()
     # (b) độ phân giải: phân vị mẫu số
     q25, q50, q75, lt5 = con.execute(
         """SELECT quantile_cont(acc_total, 0.25), quantile_cont(acc_total, 0.5),
@@ -214,18 +241,28 @@ def main(argv: list[str] | None = None) -> int:
             "tarball_sha256": manifest.get("input", {}).get("sha256"),
         },
         "dataset_boundary": [
-            {"dataset": d, "id_min": a, "id_max": b, "n_problems": n} for d, a, b, n in boundary
+            {"dataset": d, "id_min": a, "id_max": b, "n_problems": n}
+            for d, a, b, n in boundary
         ],
         "coverage": [
-            {"range": r, "n_submissions": n, "n_with_accuracy": k, "pct": p} for r, n, k, p in coverage
+            {"range": r, "n_submissions": n, "n_with_accuracy": k, "pct": p}
+            for r, n, k, p in coverage
         ],
         "aizu": {
             "n_with_accuracy": aizu_acc,
             "single_test_submissions": single_test,
-            "single_test_pct": round(100.0 * single_test / aizu_acc, 2) if aizu_acc else None,
+            "single_test_pct": round(100.0 * single_test / aizu_acc, 2)
+            if aizu_acc
+            else None,
             "partial_score_submissions": partial_total,
-            "partial_pct_of_with_accuracy": round(100.0 * partial_total / aizu_acc, 2) if aizu_acc else None,
-            "partial_pct_of_not_accepted": round(100.0 * partial_total / not_accepted, 2) if not_accepted else None,
+            "partial_pct_of_with_accuracy": round(100.0 * partial_total / aizu_acc, 2)
+            if aizu_acc
+            else None,
+            "partial_pct_of_not_accepted": round(
+                100.0 * partial_total / not_accepted, 2
+            )
+            if not_accepted
+            else None,
             "n_test_levels": len(tests),
             "anomalies": [{"status": s, "n": n} for s, n in anomalies],
             "code_files_with_japanese": japanese,
@@ -237,14 +274,25 @@ def main(argv: list[str] | None = None) -> int:
                 "n_with_accuracy": re_with_acc,
                 "pct": round(100.0 * re_with_acc / re_total, 2) if re_total else None,
             },
-            "b_denominator": {"p25": q25, "median": q50, "p75": q75,
-                              "share_below_5": round(lt5, 4) if lt5 is not None else None},
-            "c_pass_rate_ge2_tests": {"share_zero_pass": round(zero_share, 4) if zero_share is not None else None},
+            "b_denominator": {
+                "p25": q25,
+                "median": q50,
+                "p75": q75,
+                "share_below_5": round(lt5, 4) if lt5 is not None else None,
+            },
+            "c_pass_rate_ge2_tests": {
+                "share_zero_pass": round(zero_share, 4)
+                if zero_share is not None
+                else None
+            },
             "threshold_sensitivity": [
-                {"threshold": float(t), "n_widespread": n, "pct": p} for t, n, p in sensitivity
+                {"threshold": float(t), "n_widespread": n, "pct": p}
+                for t, n, p in sensitivity
             ],
-            "note": ("Dữ liệu không tự chứng minh được có/không chấm dừng ở ca sai đầu tiên; "
-                     "share_zero_pass cao chỉ là dấu hiệu, cần đối chiếu cơ chế chấm của AOJ."),
+            "note": (
+                "Dữ liệu không tự chứng minh được có/không chấm dừng ở ca sai đầu tiên; "
+                "share_zero_pass cao chỉ là dấu hiệu, cần đối chiếu cơ chế chấm của AOJ."
+            ),
         },
     }
     path = out / "summary.json"

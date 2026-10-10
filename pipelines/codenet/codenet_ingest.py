@@ -62,33 +62,47 @@ EXPECTED = {
 
 # Cột metadata theo README CodeNet. Chỉ dùng để phát hiện lệch header, không để ép thứ tự.
 KNOWN_SUBMISSION_COLUMNS = [
-    "submission_id", "problem_id", "user_id", "date", "language",
-    "original_language", "filename_ext", "status", "cpu_time", "memory",
-    "code_size", "accuracy",
+    "submission_id",
+    "problem_id",
+    "user_id",
+    "date",
+    "language",
+    "original_language",
+    "filename_ext",
+    "status",
+    "cpu_time",
+    "memory",
+    "code_size",
+    "accuracy",
 ]
 
-CODE_SCHEMA = pa.schema([
-    ("submission_id", pa.string()),
-    ("problem_id", pa.string()),
-    ("language_dir", pa.string()),      # tên thư mục ngôn ngữ trong data/
-    ("filename_ext", pa.string()),
-    ("size_bytes", pa.int64()),
-    ("code", pa.string()),              # UTF-8; byte lỗi thay bằng U+FFFD
-    ("decode_errors", pa.int32()),      # số ký tự U+FFFD sinh ra khi giải mã
-    ("code_raw", pa.binary()),          # byte gốc, CHỈ lưu khi không phải UTF-8 hợp lệ
-])
+CODE_SCHEMA = pa.schema(
+    [
+        ("submission_id", pa.string()),
+        ("problem_id", pa.string()),
+        ("language_dir", pa.string()),  # tên thư mục ngôn ngữ trong data/
+        ("filename_ext", pa.string()),
+        ("size_bytes", pa.int64()),
+        ("code", pa.string()),  # UTF-8; byte lỗi thay bằng U+FFFD
+        ("decode_errors", pa.int32()),  # số ký tự U+FFFD sinh ra khi giải mã
+        ("code_raw", pa.binary()),  # byte gốc, CHỈ lưu khi không phải UTF-8 hợp lệ
+    ]
+)
 
-DESCRIPTION_SCHEMA = pa.schema([
-    ("problem_id", pa.string()),
-    ("size_bytes", pa.int64()),
-    ("html", pa.string()),
-    ("decode_errors", pa.int32()),
-])
+DESCRIPTION_SCHEMA = pa.schema(
+    [
+        ("problem_id", pa.string()),
+        ("size_bytes", pa.int64()),
+        ("html", pa.string()),
+        ("decode_errors", pa.int32()),
+    ]
+)
 
 log = logging.getLogger("codenet_ingest")
 
 
 # --------------------------------------------------------------------------- tiện ích
+
 
 class HashingReader(io.RawIOBase):
     """Bọc file đầu vào, tính sha256 và đếm byte trong lúc tarfile đọc (không đọc file thêm lần nữa)."""
@@ -135,8 +149,14 @@ def problem_number(problem_id: str) -> int | None:
 class ShardWriter:
     """Gom dòng vào bộ đệm, ghi ra part-NNNNN.parquet khi đủ số dòng hoặc đủ số byte."""
 
-    def __init__(self, out_dir: Path, schema: pa.Schema | None, max_rows: int,
-                 max_bytes: int, compression: str):
+    def __init__(
+        self,
+        out_dir: Path,
+        schema: pa.Schema | None,
+        max_rows: int,
+        max_bytes: int,
+        compression: str,
+    ):
         self.out_dir = out_dir
         self.schema = schema
         self.max_rows = max_rows
@@ -181,12 +201,15 @@ class ShardWriter:
 
 # --------------------------------------------------------------------------- xử lý chính
 
+
 class Ingestor:
     def __init__(self, args: argparse.Namespace):
         self.args = args
         self.out = Path(args.output)
         self.languages = (
-            {x.strip() for x in args.languages.split(",") if x.strip()} if args.languages else None
+            {x.strip() for x in args.languages.split(",") if x.strip()}
+            if args.languages
+            else None
         )
         self.counts: Counter = Counter()
         self.skipped: Counter = Counter()
@@ -201,8 +224,11 @@ class Ingestor:
             self.out / "submissions", None, args.shard_rows, 1 << 62, args.compression
         )
         self.code = ShardWriter(
-            self.out / "code", CODE_SCHEMA, args.shard_rows,
-            args.shard_mb * 1024 * 1024, args.compression,
+            self.out / "code",
+            CODE_SCHEMA,
+            args.shard_rows,
+            args.shard_mb * 1024 * 1024,
+            args.compression,
         )
         self.submission_header: list[str] | None = None
 
@@ -236,7 +262,11 @@ class Ingestor:
                 self._problem_list(member, tar)
             else:
                 self._metadata(member, tar, parts[2])
-        elif section == "problem_descriptions" and len(parts) == 3 and parts[2].endswith(".html"):
+        elif (
+            section == "problem_descriptions"
+            and len(parts) == 3
+            and parts[2].endswith(".html")
+        ):
             self._description(member, tar, parts[2])
         elif section == "derived":
             self.skipped["derived"] += 1
@@ -348,7 +378,12 @@ class Ingestor:
         if errors:
             self.decode_stats["descriptions_not_utf8"] += 1
         self.descriptions.append(
-            {"problem_id": problem_id, "size_bytes": len(data), "html": text, "decode_errors": errors}
+            {
+                "problem_id": problem_id,
+                "size_bytes": len(data),
+                "html": text,
+                "decode_errors": errors,
+            }
         )
         self.counts["descriptions"] += 1
 
@@ -358,14 +393,16 @@ class Ingestor:
         if self.descriptions:
             pq.write_table(
                 pa.Table.from_pylist(self.descriptions, schema=DESCRIPTION_SCHEMA),
-                self.out / "descriptions.parquet", compression=self.args.compression,
+                self.out / "descriptions.parquet",
+                compression=self.args.compression,
             )
         if self.problem_list_rows:
             cols = self.problem_list_header or list(self.problem_list_rows[0])
             schema = pa.schema([(c, pa.string()) for c in cols])
             pq.write_table(
                 pa.Table.from_pylist(self.problem_list_rows, schema=schema),
-                self.out / "problem_list.parquet", compression=self.args.compression,
+                self.out / "problem_list.parquet",
+                compression=self.args.compression,
             )
 
     def checks(self) -> dict:
@@ -378,13 +415,18 @@ class Ingestor:
             "code_files": self.counts["code_files_seen"],
         }
         return {
-            key: {"expected": EXPECTED[key], "actual": actual[key], "ok": actual[key] == EXPECTED[key]}
+            key: {
+                "expected": EXPECTED[key],
+                "actual": actual[key],
+                "ok": actual[key] == EXPECTED[key],
+            }
             for key in EXPECTED
         }
 
 
 def library_versions() -> dict:
     import numpy  # noqa: PLC0415 — chỉ để ghi phiên bản vào manifest
+
     return {
         "python": platform.python_version(),
         "pyarrow": pa.__version__,
@@ -394,18 +436,58 @@ def library_versions() -> dict:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("input", help="Đường dẫn Project_CodeNet.tar.gz, hoặc '-' để đọc từ stdin (tar hoặc tar.gz)")
-    p.add_argument("-o", "--output", required=True, help="Thư mục đầu ra (phải trống, trừ khi --force)")
-    p.add_argument("--include-code", action="store_true", help="Lưu nội dung mã nguồn vào code/")
-    p.add_argument("--max-id", type=int, default=None, help="Chỉ giữ bài có số hiệu <= giá trị này (vd 2533)")
-    p.add_argument("--languages", default=None, help="Danh sách ngôn ngữ, phân tách bằng dấu phẩy")
-    p.add_argument("--shard-rows", type=int, default=200_000, help="Số dòng tối đa mỗi shard (mặc định 200000)")
-    p.add_argument("--shard-mb", type=int, default=256, help="Dung lượng mã nguồn tối đa mỗi shard code, MB")
-    p.add_argument("--compression", default="zstd", choices=["zstd", "snappy", "gzip", "none"])
-    p.add_argument("--no-hash", action="store_true", help="Không tính sha256 của đầu vào")
-    p.add_argument("--progress-every", type=int, default=500_000, help="In tiến độ sau mỗi N mục tar")
-    p.add_argument("--force", action="store_true", help="Cho phép ghi vào thư mục đã có dữ liệu")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument(
+        "input",
+        help="Đường dẫn Project_CodeNet.tar.gz, hoặc '-' để đọc từ stdin (tar hoặc tar.gz)",
+    )
+    p.add_argument(
+        "-o",
+        "--output",
+        required=True,
+        help="Thư mục đầu ra (phải trống, trừ khi --force)",
+    )
+    p.add_argument(
+        "--include-code", action="store_true", help="Lưu nội dung mã nguồn vào code/"
+    )
+    p.add_argument(
+        "--max-id",
+        type=int,
+        default=None,
+        help="Chỉ giữ bài có số hiệu <= giá trị này (vd 2533)",
+    )
+    p.add_argument(
+        "--languages", default=None, help="Danh sách ngôn ngữ, phân tách bằng dấu phẩy"
+    )
+    p.add_argument(
+        "--shard-rows",
+        type=int,
+        default=200_000,
+        help="Số dòng tối đa mỗi shard (mặc định 200000)",
+    )
+    p.add_argument(
+        "--shard-mb",
+        type=int,
+        default=256,
+        help="Dung lượng mã nguồn tối đa mỗi shard code, MB",
+    )
+    p.add_argument(
+        "--compression", default="zstd", choices=["zstd", "snappy", "gzip", "none"]
+    )
+    p.add_argument(
+        "--no-hash", action="store_true", help="Không tính sha256 của đầu vào"
+    )
+    p.add_argument(
+        "--progress-every",
+        type=int,
+        default=500_000,
+        help="In tiến độ sau mỗi N mục tar",
+    )
+    p.add_argument(
+        "--force", action="store_true", help="Cho phép ghi vào thư mục đã có dữ liệu"
+    )
     args = p.parse_args(argv)
     if args.shard_rows <= 0 or args.shard_mb <= 0:
         p.error("--shard-rows và --shard-mb phải > 0")
@@ -414,11 +496,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stderr)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        stream=sys.stderr,
+    )
 
     out = Path(args.output)
     if out.exists() and any(out.iterdir()) and not args.force:
-        log.error("Thư mục %s không trống. Dùng --force nếu chắc chắn muốn ghi đè.", out)
+        log.error(
+            "Thư mục %s không trống. Dùng --force nếu chắc chắn muốn ghi đè.", out
+        )
         return 1
     out.mkdir(parents=True, exist_ok=True)
 
@@ -447,12 +535,21 @@ def main(argv: list[str] | None = None) -> int:
                 if members % args.progress_every == 0:
                     elapsed = time.time() - started
                     pct = f" {reader.bytes_read / input_size:.1%}" if input_size else ""
-                    log.info("%d mục,%s code=%d sub=%d, %.0f mục/giây",
-                             members, pct, ing.counts["code_rows"], ing.counts["submission_rows"],
-                             members / max(elapsed, 1e-9))
+                    log.info(
+                        "%d mục,%s code=%d sub=%d, %.0f mục/giây",
+                        members,
+                        pct,
+                        ing.counts["code_rows"],
+                        ing.counts["submission_rows"],
+                        members / max(elapsed, 1e-9),
+                    )
     except (tarfile.TarError, EOFError, zlib.error, OSError) as exc:
         status, error = "incomplete", f"{type(exc).__name__}: {exc}"
-        log.error("Luồng tar hỏng sau %d mục: %s. Phần đã đọc vẫn được ghi; cần nạp lại.", members, error)
+        log.error(
+            "Luồng tar hỏng sau %d mục: %s. Phần đã đọc vẫn được ghi; cần nạp lại.",
+            members,
+            error,
+        )
     finally:
         if raw is not sys.stdin.buffer:
             raw.close()
@@ -476,7 +573,9 @@ def main(argv: list[str] | None = None) -> int:
             "bytes_read": reader.bytes_read,
             "sha256": reader.hexdigest() if status == "complete" else None,
         },
-        "parameters": {k: v for k, v in vars(args).items() if k not in {"progress_every"}},
+        "parameters": {
+            k: v for k, v in vars(args).items() if k not in {"progress_every"}
+        },
         "tar_members": members,
         "counts": dict(ing.counts),
         "shards": {"submissions": ing.submissions.shards, "code": ing.code.shards},
@@ -497,8 +596,13 @@ def main(argv: list[str] | None = None) -> int:
     log.info("Trạng thái: %s. Manifest: %s", status, manifest_path)
     if isinstance(checks, dict) and "skipped" not in checks:
         for key, c in checks.items():
-            log.info("  %-16s kỳ vọng %-11s thực tế %-11s %s",
-                     key, c["expected"], c["actual"], "OK" if c["ok"] else "LỆCH")
+            log.info(
+                "  %-16s kỳ vọng %-11s thực tế %-11s %s",
+                key,
+                c["expected"],
+                c["actual"],
+                "OK" if c["ok"] else "LỆCH",
+            )
     return 0 if status == "complete" else 2
 
 
