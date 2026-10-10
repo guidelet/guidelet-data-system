@@ -1,6 +1,6 @@
 from typing import Optional
 from decimal import Decimal
-from sqlalchemy import String, Float, SmallInteger, Boolean, CheckConstraint, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Text, Float, SmallInteger, Boolean, CheckConstraint, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column
 from app.extensions import db
 from app.models.types import Level, ComplexityKind, complexity_columns, complexity_checks
@@ -8,24 +8,24 @@ from app.models.types import Level, ComplexityKind, complexity_columns, complexi
 
 class Concept(db.Model):
     __tablename__ = "concept"
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    nameVi: Mapped[str] = mapped_column(String)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    nameVi: Mapped[str] = mapped_column(Text)
     level: Mapped[Level] = mapped_column(SQLEnum(Level, name="level_enum", native_enum=True))
-    category: Mapped[Optional[str]] = mapped_column(String)
+    category: Mapped[Optional[str]] = mapped_column(Text)
 
 
 class ConceptPrerequisite(db.Model):
     __tablename__ = "concept_prerequisite"
     conceptId: Mapped[str] = mapped_column(ForeignKey("concept.id", ondelete="CASCADE"), primary_key=True)
     prerequisiteId: Mapped[str] = mapped_column(ForeignKey("concept.id", ondelete="CASCADE"), primary_key=True)
-    __table_args__ = (CheckConstraint('"conceptId" <> "prerequisiteId"', name="ck_concept_prereq_diff"),)
+    __table_args__ = (CheckConstraint('"conceptId" <> "prerequisiteId"', name="concept_prereq_diff"),)
 
 
 class BaseTechnique(db.Model):
     __tablename__ = "base_technique"
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    nameVi: Mapped[str] = mapped_column(String)
-    category: Mapped[Optional[str]] = mapped_column(String)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    nameVi: Mapped[str] = mapped_column(Text)
+    category: Mapped[Optional[str]] = mapped_column(Text)
     level: Mapped[Optional[Level]] = mapped_column(SQLEnum(Level, name="level_enum", native_enum=True))
 
     _tTyp = complexity_columns("timeTypical")
@@ -46,7 +46,7 @@ class BaseTechnique(db.Model):
     spaceWorstLogExp: Mapped[Optional[int]] = _sWor["spaceWorstLogExp"]
     spaceWorstKind: Mapped[Optional[ComplexityKind]] = _sWor["spaceWorstKind"]
 
-    rationale: Mapped[Optional[str]] = mapped_column(String)
+    rationale: Mapped[Optional[str]] = mapped_column(Text)
     variantOfId: Mapped[Optional[str]] = mapped_column(ForeignKey("base_technique.id", ondelete="RESTRICT"))
     inScope: Mapped[bool] = mapped_column(Boolean, server_default="true")
 
@@ -54,27 +54,27 @@ class BaseTechnique(db.Model):
         *complexity_checks("base_technique", "timeTypical"),
         *complexity_checks("base_technique", "timeWorst"),
         *complexity_checks("base_technique", "spaceWorst"),
-        CheckConstraint('"variantOfId" <> id', name="ck_base_technique_variant"),
+        CheckConstraint('"variantOfId" <> id', name="variant"),
     )
 
 
 class Criterion(db.Model):
     __tablename__ = "criterion"
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    nameVi: Mapped[str] = mapped_column(String)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    nameVi: Mapped[str] = mapped_column(Text)
 
 
 class RubricConfig(db.Model):
     __tablename__ = "rubric_config"
-    id: Mapped[str] = mapped_column(String, primary_key=True)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
     confidenceThreshold: Mapped[Optional[float]] = mapped_column(Float)
     gateThreshold: Mapped[Optional[float]] = mapped_column(Float)
     levelCount: Mapped[int] = mapped_column(SmallInteger)
-    notes: Mapped[Optional[str]] = mapped_column(String)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
     __table_args__ = (
-        CheckConstraint('"confidenceThreshold" >= 0 AND "confidenceThreshold" <= 1', name="ck_rubricconfig_confidence"),
-        CheckConstraint('"gateThreshold" >= 0', name="ck_rubricconfig_gate"),
-        CheckConstraint('"levelCount" IN (3, 4)', name="ck_rubricconfig_level_count"),
+        CheckConstraint('"confidenceThreshold" >= 0 AND "confidenceThreshold" <= 1', name="confidence"),
+        CheckConstraint('"gateThreshold" >= 0', name="gate"),
+        CheckConstraint('"levelCount" IN (3, 4)', name="level_count"),
     )
 
 
@@ -83,4 +83,4 @@ class RubricWeight(db.Model):
     rubricConfigId: Mapped[str] = mapped_column(ForeignKey("rubric_config.id", ondelete="CASCADE"), primary_key=True)
     criterionId: Mapped[str] = mapped_column(ForeignKey("criterion.id", ondelete="RESTRICT"), primary_key=True)
     weight: Mapped[float] = mapped_column(Float)
-    __table_args__ = (CheckConstraint("weight > 0", name="ck_rubricweight_weight"),)
+    __table_args__ = (CheckConstraint("weight > 0", name="weight"),)

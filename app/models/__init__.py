@@ -1,9 +1,9 @@
 from .seed import Concept, ConceptPrerequisite, BaseTechnique, Criterion, RubricConfig, RubricWeight
 from .warehouse import Problem, Learner, Submission
-from .label import QualityScore, CriterionScore, EvidenceLine, EvalSet, EvalSetMember
+from .label import QualityScore, CriterionScore, EvidenceLine
 
 __all__ = [
     "Concept", "ConceptPrerequisite", "BaseTechnique", "Criterion", "RubricConfig", "RubricWeight",
     "Problem", "Learner", "Submission",
-    "QualityScore", "CriterionScore", "EvidenceLine", "EvalSet", "EvalSetMember"
+    "QualityScore", "CriterionScore", "EvidenceLine"
 ]

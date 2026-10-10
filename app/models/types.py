@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import String, Numeric, SmallInteger, CheckConstraint, Enum as SQLEnum
+from sqlalchemy import Text, Numeric, SmallInteger, CheckConstraint, Enum as SQLEnum
 from sqlalchemy.orm import mapped_column
 
 class Level(enum.Enum):
@@ -75,7 +75,7 @@ class EvalSetRole(enum.Enum):
 
 def complexity_columns(axis: str) -> dict:
     return {
-        f"{axis}Raw": mapped_column(String, nullable=True),
+        f"{axis}Raw": mapped_column(Text, nullable=True),
         f"{axis}PolyExp": mapped_column(Numeric(6, 3), nullable=True),
         f"{axis}LogExp": mapped_column(SmallInteger, nullable=True),
         f"{axis}Kind": mapped_column(SQLEnum(ComplexityKind, name="complexity_kind_enum", native_enum=True), nullable=True),
@@ -83,6 +83,6 @@ def complexity_columns(axis: str) -> dict:
 
 def complexity_checks(table_name: str, axis: str) -> tuple[CheckConstraint, CheckConstraint]:
     return (
-        CheckConstraint(f'("{axis}Kind" IS NULL) = ("{axis}Raw" IS NULL)', name=f"ck_{table_name}_{axis}_kind_raw"),
-        CheckConstraint(f'"{axis}Kind" IS DISTINCT FROM \'POLYLOG\' OR ("{axis}PolyExp" IS NOT NULL AND "{axis}LogExp" IS NOT NULL)', name=f"ck_{table_name}_{axis}_polylog")
+        CheckConstraint(f'("{axis}Kind" IS NULL) = ("{axis}Raw" IS NULL)', name=f"{axis}_kind_raw"),
+        CheckConstraint(f'"{axis}Kind" IS DISTINCT FROM \'POLYLOG\' OR ("{axis}PolyExp" IS NOT NULL AND "{axis}LogExp" IS NOT NULL)', name=f"{axis}_polylog")
     )
