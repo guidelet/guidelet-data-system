@@ -1,0 +1,13 @@
+problem_id,course,level_so_bo,ly_do
+p02393,ITP1,L1,"ITP1 chủ đề 1-5; >=2 cách giải (sort thư viện / so sánh-hoán đổi)"
+p02396,ITP1,L1,"ITP1 chủ đề 1-5; nhiều TLE/MLE (528)"
+p02398,ITP1,L1,"ITP1 chủ đề 1-5; cách giải phụ yếu"
+p02401,ITP1,L1,"ITP1 chủ đề 1-5; nhiều TLE/MLE (725)"
+p02408,ITP1,L2,"ITP1 chủ đề 6-9; >=2 cách giải (mảng cờ / tập hợp)"
+p02412,ITP1,L2,"ITP1 chủ đề 6-9; >=2 cách giải (O(n^3) / O(n^2))"
+p02417,ITP1,L2,"ITP1 chủ đề 6-9; >=2 cách giải (mảng đếm / count)"
+p02418,ITP1,L2,"ITP1 chủ đề 6-9; >=2 cách giải (s+s / thử mọi phép xoay)"
+p02257,ALDS1,L3,"ALDS1 chủ đề 1-6; 3 bậc độ phức tạp; TLE/MLE 2.660"
+p02258,ALDS1,L3,"ALDS1 chủ đề 1-6; O(n^2) / O(n); TLE/MLE 1.531"
+p02268,ALDS1,L3,"ALDS1 chủ đề 1-6; tuyến tính / nhị phân / băm; TLE/MLE 1.303"
+p02269,ALDS1,L3,"ALDS1 chủ đề 1-6; danh sách / băm thư viện / tự cài; TLE/MLE 2.240"

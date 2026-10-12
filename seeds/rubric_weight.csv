@@ -1,0 +1,5 @@
+rubricConfigId,criterionId,weight
+v1.0,B1,1.5
+v1.0,B2,1
+v1.0,B3,0.5
+v1.0,B4,1
