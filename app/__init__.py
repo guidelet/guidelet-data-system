@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .config import load_config
 from .extensions import db, migrate
+from .seed_loader import seed_cli
 
 log = logging.getLogger(__name__)
 
@@ -21,12 +22,14 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     from . import models  # noqa: F401  — để Alembic phát hiện bảng
 
+    app.cli.add_command(seed_cli)
+
     @app.get("/healthz")
     def healthz():
         try:
             db.session.execute(text("SELECT 1"))
         except SQLAlchemyError:
-            # Ghi chi tiết vào log, không trả chuỗi lỗi (có thể chứa host/user) ra ngoài
+            # Ghi chi tiết vào log, không trả chuỗi lỗi ra ngoài.
             log.exception("healthz: không kết nối được DB")
             return jsonify(status="error", db="unreachable"), 503
         return jsonify(status="ok", db="ok")
