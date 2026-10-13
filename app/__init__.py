@@ -21,7 +21,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     db.init_app(app)
     migrate.init_app(app, db)
 
-    from . import models  # noqa: F401 — để Alembic phát hiện bảng
+    from . import models  # noqa: F401  — để Alembic phát hiện bảng
 
     app.cli.add_command(seed_cli)
     app.cli.add_command(warehouse_cli)

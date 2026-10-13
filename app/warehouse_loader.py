@@ -55,7 +55,6 @@ class IngestOptions:
     staging_dir: Path
     problems: Path
     status_map: Path
-    selected_problems: Path
     manifests_dir: Path
     spill_dir: Path
     git_sha: str
@@ -79,6 +78,19 @@ def file_sha256(path):
         while chunk := stream.read(1024 * 1024):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def input_hashes(options):
+    return {
+        "status_map.csv": {
+            "path": str(options.status_map),
+            "sha256": file_sha256(options.status_map),
+        },
+        "problems_csv": {
+            "path": str(options.problems),
+            "sha256": file_sha256(options.problems),
+        },
+    }
 
 
 def save_manifest(path, manifest):
@@ -263,7 +275,7 @@ def identity_conflicts(session, values):
 
 def prepare_problem(
     connection, session, reader, problem_id, spool_path,
-    rejected_stream, options,
+    rejected_stream, status_mapping, options,
 ):
     record = {
         "problem_id": problem_id,
@@ -276,7 +288,11 @@ def prepare_problem(
             "code_size": 0,
         },
         "code_bytes": 0,
+        "source_rows": 0,
+        "eligible_rows": 0,
+        "rejected_rows": 0,
         "ignored_language_rows": 0,
+        "skip_reason": None,
         "reconciliation_match": None,
     }
     reader.prepare_problem(problem_id)
@@ -293,7 +309,7 @@ def prepare_problem(
             mapped = []
             for row in batch:
                 try:
-                    result = map_submission(row, options._status_mapping)
+                    result = map_submission(row, status_mapping)
                     reasons = list(result.reasons)
                     values = result.values
                     failures = result.cast_failures
@@ -359,17 +375,27 @@ def prepare_problem(
                         default=json_default,
                     ) + "\n")
 
-    source_rows = sum(
-        group["source_rows"] for group in record["counts"]
+    for name in ("source_rows", "eligible_rows", "rejected_rows"):
+        record[name] = sum(
+            group[name] for group in record["counts"]
+        )
+
+    blocked = (
+        bool(problem_error)
+        or record["rejected_rows"] * 100 > record["source_rows"]
     )
-    rejected_rows = sum(
-        group["rejected_rows"] for group in record["counts"]
-    )
-    blocked = bool(problem_error) or rejected_rows * 100 > source_rows
-    record["status"] = "blocked" if blocked else "ready"
+    if blocked:
+        record["status"] = "blocked"
+    elif record["eligible_rows"] == 0:
+        record["status"] = "skipped_no_eligible_rows"
+        record["skip_reason"] = "no_eligible_rows"
+    else:
+        record["status"] = "ready"
+
     click.echo(
-        f"PREFLIGHT {problem_id}: source={source_rows}, "
-        f"rejected={rejected_rows}, "
+        f"PREFLIGHT {problem_id}: source={record['source_rows']}, "
+        f"eligible={record['eligible_rows']}, "
+        f"rejected={record['rejected_rows']}, "
         f"ignored={record['ignored_language_rows']}, "
         f"status={record['status']}"
     )
@@ -411,18 +437,14 @@ def load_spool(
         checkpoint()
 
     batch = []
-    wrote_batch = False
     with spool_path.open(encoding="utf-8") as stream:
         for line in stream:
             batch.append(decode_submission(json.loads(line)))
             if len(batch) == options.batch_size:
                 write_batch(batch)
-                wrote_batch = True
                 batch = []
     if batch:
         write_batch(batch)
-    elif not wrote_batch:
-        write_batch([])
 
 
 def reconcile(session, record, dry_run):
@@ -479,11 +501,7 @@ def run_ingest(session, options):
     validate_git_sha(options.git_sha)
     problem_ids = read_problem_ids(options.problems)
     status_mapping = read_status_map(options.status_map)
-    hashes = {
-        "status_map.csv": file_sha256(options.status_map),
-        "selected_problems.csv": file_sha256(options.selected_problems),
-        "problems_csv": file_sha256(options.problems),
-    }
+    hashes = input_hashes(options)
     started_at = datetime.now(UTC)
     timestamp = started_at.strftime("%Y%m%dT%H%M%S")
     options.manifests_dir.mkdir(parents=True, exist_ok=True)
@@ -507,7 +525,6 @@ def run_ingest(session, options):
             "command": "flask warehouse load-codenet",
             "problems": str(options.problems),
             "status_map": str(options.status_map),
-            "selected_problems": str(options.selected_problems),
             "staging_dir": str(options.staging_dir),
             "manifests_dir": str(options.manifests_dir),
             "spill_dir": str(options.spill_dir),
@@ -568,9 +585,6 @@ def run_ingest(session, options):
                 )
 
             prepared = []
-            object.__setattr__(
-                options, "_status_mapping", status_mapping
-            )
             for index, problem_id in enumerate(problem_ids):
                 spool_path = Path(temporary) / f"problem_{index}.jsonl"
                 problem, record = prepare_problem(
@@ -580,6 +594,7 @@ def run_ingest(session, options):
                     problem_id,
                     spool_path,
                     rejected_stream,
+                    status_mapping,
                     options,
                 )
                 manifest["problems"].append(record)
@@ -597,14 +612,7 @@ def run_ingest(session, options):
                     f"D1.14: {code_bytes} code bytes exceed "
                     f"{MAX_CODE_BYTES}; reduce the problem selection"
                 )
-            current_hashes = {
-                "status_map.csv": file_sha256(options.status_map),
-                "selected_problems.csv": file_sha256(
-                    options.selected_problems
-                ),
-                "problems_csv": file_sha256(options.problems),
-            }
-            if current_hashes != hashes:
+            if input_hashes(options) != hashes:
                 raise WarehouseInputError(
                     "Input CSV changed during preflight; no data loaded"
                 )
@@ -721,7 +729,6 @@ def load_codenet(
             staging_dir=staging_dir,
             problems=problems,
             status_map=status_map,
-            selected_problems=Path("seeds/selected_problems.csv"),
             manifests_dir=manifests_dir,
             spill_dir=spill_dir,
             git_sha=git_sha,

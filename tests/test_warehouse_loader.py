@@ -1,5 +1,6 @@
 """Exercise the complete CLI with local Parquet and real PostgreSQL."""
 
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,12 +41,23 @@ def warehouse_cli(app, monkeypatch, tmp_path):
             transaction.rollback()
 
 
-def make_staging(directory, unknown_count=0, missing_statement=False):
+def make_staging(
+    directory, unknown_count=0, missing_statement=False,
+    second_problem=False, empty_problem=False,
+):
     staging = directory / "codenet"
     (staging / "submissions").mkdir(parents=True)
     (staging / "code").mkdir()
     problems = directory / "problems.csv"
-    problems.write_text("problem_id\np02418\n", encoding="utf-8")
+    selected = ["p02418"]
+    if second_problem:
+        selected.append("p00001")
+    if empty_problem:
+        selected.append("p00002")
+    problems.write_text(
+        "problem_id\n" + "\n".join(selected) + "\n",
+        encoding="utf-8",
+    )
 
     with duckdb.connect(":memory:") as connection:
         connection.execute(
@@ -75,6 +87,20 @@ def make_staging(directory, unknown_count=0, missing_statement=False):
             "s-rust", "p02418", "u00001", "50",
             "Rust", "Rust", "rs", "Accepted", "1", "2", "3", "1/1",
         ))
+        if second_problem:
+            rows.extend([
+                (
+                    f"s-second-{index}", "p00001", "u00002",
+                    str(100 + index), "C", "C", "c",
+                    "Accepted", "1", "2", "3", "1/1",
+                )
+                for index in range(2)
+            ])
+        if empty_problem:
+            rows.append((
+                "s-empty-rust", "p00002", "u00003", "100",
+                "Rust", "Rust", "rs", "Accepted", "1", "2", "3", "1/1",
+            ))
         connection.executemany(
             "INSERT INTO metadata VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rows,
@@ -89,15 +115,24 @@ def make_staging(directory, unknown_count=0, missing_statement=False):
             )
             """
         )
-        connection.executemany(
-            "INSERT INTO code VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [
+        code_rows = [
+            (
+                f"s{index:05d}", "p02418", "C++", "cpp",
+                24, "int main() { return 0; }", 0, None,
+            )
+            for index in range(100)
+        ]
+        if second_problem:
+            code_rows.extend([
                 (
-                    f"s{index:05d}", "p02418", "C++", "cpp",
+                    f"s-second-{index}", "p00001", "C", "c",
                     24, "int main() { return 0; }", 0, None,
                 )
-                for index in range(100)
-            ],
+                for index in range(2)
+            ])
+        connection.executemany(
+            "INSERT INTO code VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            code_rows,
         )
         connection.execute(
             """
@@ -108,13 +143,15 @@ def make_staging(directory, unknown_count=0, missing_statement=False):
             )
             """
         )
-        connection.execute(
-            """
-            INSERT INTO problem_list VALUES (
-                'p02418', 'Rotation', 'AIZU',
-                '1', '65536', '1', NULL, NULL
-            )
-            """
+        connection.executemany(
+            "INSERT INTO problem_list VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    problem_id, "Rotation", "AIZU",
+                    "1", "65536", "1", None, None,
+                )
+                for problem_id in selected
+            ],
         )
         connection.execute(
             """
@@ -124,13 +161,19 @@ def make_staging(directory, unknown_count=0, missing_statement=False):
             )
             """
         )
-        if not missing_statement:
-            connection.execute(
-                """
-                INSERT INTO descriptions VALUES (
-                    'p02418', 21, '<p>Rotate a string</p>', 0
-                )
-                """
+        description_rows = [
+            (
+                problem_id, 21, "<p>Rotate a string</p>", 0,
+            )
+            for problem_id in selected
+            if not (
+                problem_id == "p02418" and missing_statement
+            )
+        ]
+        if description_rows:
+            connection.executemany(
+                "INSERT INTO descriptions VALUES (?, ?, ?, ?)",
+                description_rows,
             )
         for table, path in (
             ("metadata", staging / "submissions" / "part-00000.parquet"),
@@ -194,17 +237,27 @@ def test_cli_load_twice_and_reconcile(warehouse_cli):
     assert manifest["parameters"]["memory_limit"] == "512MB"
     assert manifest["parameters"]["threads"] == 1
     assert manifest["parameters"]["batch_size"] == 20
-    assert len(manifest["sha256"]["status_map.csv"]) == 64
-    assert len(manifest["sha256"]["selected_problems.csv"]) == 64
+
+    hashes = manifest["sha256"]
+    assert set(hashes) == {"status_map.csv", "problems_csv"}
+    assert hashes["problems_csv"]["path"] == str(problems)
+    assert hashes["problems_csv"]["sha256"] == hashlib.sha256(
+        problems.read_bytes()
+    ).hexdigest()
+    assert hashes["status_map.csv"]["sha256"] == hashlib.sha256(
+        (ROOT / "seeds" / "status_map.csv").read_bytes()
+    ).hexdigest()
+    assert "selected_problems" not in manifest["parameters"]
 
     record = manifest["problems"][0]
     assert record["ignored_language_rows"] == 1
     assert record["reconciliation_match"] is True
     assert record["source_accounting_match"] is True
     assert record["cast_failures"]["cpu_time"] == 1
-    assert sum(g["source_rows"] for g in record["counts"]) == 100
+    assert record["source_rows"] == 100
+    assert record["eligible_rows"] == 99
+    assert record["rejected_rows"] == 1
     assert sum(g["loaded_rows"] for g in record["counts"]) == 99
-    assert sum(g["rejected_rows"] for g in record["counts"]) == 1
 
     with session.begin():
         ce = session.get(Submission, "codenet:s00099")
@@ -237,7 +290,7 @@ def test_cli_dry_run_does_not_write(warehouse_cli):
     assert manifest["status"] == "dry_run"
     record = manifest["problems"][0]
     assert record["reconciliation_match"] is None
-    assert sum(g["eligible_rows"] for g in record["counts"]) == 100
+    assert record["eligible_rows"] == 100
     assert sum(g["loaded_rows"] for g in record["counts"]) == 0
 
 
@@ -269,6 +322,103 @@ def test_blocked_problem_has_no_warehouse_writes(
     assert record["status"] == "blocked"
     assert expected_reason in record["rejection_reasons"]
     assert sum(g["loaded_rows"] for g in record["counts"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("limit_name", "limit_value", "message"),
+    [
+        ("MAX_SUBMISSIONS", 99, "submissions exceed"),
+        ("MAX_CODE_BYTES", 1, "code bytes exceed"),
+    ],
+)
+def test_d1_14_limits_fail_before_database_writes(
+    warehouse_cli, monkeypatch, limit_name, limit_value, message
+):
+    runner, session, directory = warehouse_cli
+    problems = make_staging(directory)
+    before = snapshot(session)
+    monkeypatch.setattr(warehouse_loader, limit_name, limit_value)
+
+    result = invoke(runner, directory, problems, "limit")
+
+    assert result.exit_code != 0
+    assert "D1.14" in result.output
+    assert message in result.output
+    assert snapshot(session) == before
+    manifest = read_manifest(directory / "limit")
+    assert manifest["status"] == "failed"
+    assert message in manifest["error"]
+    assert manifest["finished_at"] is not None
+    assert all(
+        group["loaded_rows"] == 0
+        for record in manifest["problems"]
+        for group in record["counts"]
+    )
+
+
+def test_one_blocked_problem_does_not_block_another(warehouse_cli):
+    runner, session, directory = warehouse_cli
+    problems = make_staging(
+        directory,
+        unknown_count=2,
+        second_problem=True,
+    )
+
+    result = invoke(runner, directory, problems, "mixed")
+
+    assert result.exit_code != 0
+    manifest = read_manifest(directory / "mixed")
+    assert manifest["status"] == "partial"
+    records = {
+        record["problem_id"]: record
+        for record in manifest["problems"]
+    }
+    assert records["p02418"]["status"] == "blocked"
+    assert records["p00001"]["status"] == "loaded"
+    assert records["p00001"]["reconciliation_match"] is True
+    assert sum(
+        group["loaded_rows"]
+        for group in records["p00001"]["counts"]
+    ) == 2
+
+    with session.begin():
+        assert session.get(Problem, "codenet-p02418") is None
+        assert session.get(Problem, "codenet-p00001") is not None
+        submissions = session.execute(
+            select(Submission.id, Submission.problemId)
+        ).all()
+    assert len(submissions) == 2
+    assert all(
+        row.problemId == "codenet-p00001"
+        for row in submissions
+    )
+
+
+def test_empty_problem_is_skipped_without_creating_problem(
+    warehouse_cli,
+):
+    runner, session, directory = warehouse_cli
+    problems = make_staging(directory, empty_problem=True)
+
+    result = invoke(runner, directory, problems, "empty")
+
+    assert result.exit_code == 0, result.output
+    manifest = read_manifest(directory / "empty")
+    records = {
+        record["problem_id"]: record
+        for record in manifest["problems"]
+    }
+    record = records["p00002"]
+    assert record["status"] == "skipped_no_eligible_rows"
+    assert record["source_rows"] == 0
+    assert record["eligible_rows"] == 0
+    assert record["ignored_language_rows"] == 1
+    assert record["skip_reason"] == "no_eligible_rows"
+
+    with session.begin():
+        assert session.get(Problem, "codenet-p00002") is None
+        assert session.get(Learner, "codenet:u00003") is None
+        assert session.get(Problem, "codenet-p02418") is not None
 
 
 def test_invalid_sha_stops_before_outputs_or_writes(
