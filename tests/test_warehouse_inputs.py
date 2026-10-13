@@ -10,9 +10,9 @@ from app.models.types import (
     Language,
     License,
     SourcePlatform,
-    TestCoverage,
     Verdict,
 )
+from app.models.types import TestCoverage as Coverage
 from app.models.warehouse import Learner, Problem, Submission
 from app.warehouse_inputs import (
     WarehouseInputError,
@@ -57,7 +57,7 @@ def test_source_compiles_persists_in_postgresql(
             sourcePlatform=SourcePlatform.DIRECT,
             sourceId=problem_id,
             license=License.UNSTATED,
-            testCoverage=TestCoverage.NONE,
+            testCoverage=Coverage.NONE,
         ),
         Learner(
             id=learner_id,
