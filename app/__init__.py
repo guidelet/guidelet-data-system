@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .config import load_config
 from .extensions import db, migrate
 from .seed_loader import seed_cli
+from .warehouse_loader import warehouse_cli
 
 log = logging.getLogger(__name__)
 
@@ -20,9 +21,10 @@ def create_app(overrides: dict | None = None) -> Flask:
     db.init_app(app)
     migrate.init_app(app, db)
 
-    from . import models  # noqa: F401  — để Alembic phát hiện bảng
+    from . import models  # noqa: F401 — để Alembic phát hiện bảng
 
     app.cli.add_command(seed_cli)
+    app.cli.add_command(warehouse_cli)
 
     @app.get("/healthz")
     def healthz():
