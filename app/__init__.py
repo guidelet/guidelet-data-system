@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .config import load_config
 from .extensions import db, migrate
+from .gold_sampler import evalset_cli
 from .seed_loader import seed_cli
 from .warehouse_loader import warehouse_cli
 
@@ -25,6 +26,7 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     app.cli.add_command(seed_cli)
     app.cli.add_command(warehouse_cli)
+    app.cli.add_command(evalset_cli)
 
     @app.get("/healthz")
     def healthz():
