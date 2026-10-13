@@ -31,6 +31,15 @@ from app.models.types import (
 
 
 class Problem(db.Model):
+    """Source upserts refresh only the source field group.
+
+    Source: title, statement, sourcePlatform, sourceId, sourceUrl,
+    license, externalDifficulty, constraintText.
+    Assigned: optimalTime*, minLevel, maxLevel, singleApproachReason,
+    tier, constraintLevel, testCoverage, perfDiscriminates,
+    specialJudge, inputSpec. Ingestion preserves existing assignments.
+    """
+
     __tablename__ = "problem"
     id: Mapped[str] = mapped_column(Text, primary_key=True)
 
