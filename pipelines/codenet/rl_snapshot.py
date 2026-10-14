@@ -13,6 +13,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic
 
 import duckdb
 
@@ -33,6 +34,39 @@ SESSION_SECONDS = 1800
 
 class SnapshotError(ValueError):
     """Input violates the snapshot contract."""
+
+
+class ProgressSQL:
+    """Log every SQL execution before delegating to DuckDB."""
+
+    def __init__(self, connection, started_at: float):
+        self.connection = connection
+        self.started_at = started_at
+        self.step_number = 0
+
+    def _log(self, query: str, step: str | None) -> None:
+        self.step_number += 1
+        name = step or " ".join(query.split())[:160]
+        elapsed = monotonic() - self.started_at
+        print(
+            f"RL SQL [{self.step_number:03}] elapsed={elapsed:.3f}s step={name}",
+            file=sys.stderr,
+            flush=True,
+        )
+
+    def execute(self, query, *args, step=None, **kwargs):
+        self._log(query, step)
+        return self.connection.execute(query, *args, **kwargs)
+
+    def executemany(self, query, *args, **kwargs):
+        self._log(query, None)
+        return self.connection.executemany(query, *args, **kwargs)
+
+    def create_function(self, *args, **kwargs):
+        return self.connection.create_function(*args, **kwargs)
+
+    def close(self):
+        self.connection.close()
 
 
 def code_hash(code: str | None) -> str | None:
@@ -80,20 +114,24 @@ def read_csv(path: Path, columns: set[str]) -> list[dict[str, str]]:
 
 
 def reject_rows(
-    connection: duckdb.DuckDBPyConnection,
+    connection: ProgressSQL,
     description: str,
     query: str,
 ) -> None:
-    count = connection.execute(f"SELECT count(*) FROM ({query}) q").fetchone()[0]
+    count = connection.execute(
+        f"SELECT count(*) FROM ({query}) q", step=f"{description}: COUNT"
+    ).fetchone()[0]
     if count:
-        rows = connection.execute(f"{query} LIMIT 20").fetchall()
+        rows = connection.execute(
+            f"{query} LIMIT 20", step=f"{description}: LIMIT 20"
+        ).fetchall()
         raise SnapshotError(
             f"{description}: total={count}; first_20="
             + json.dumps(rows, ensure_ascii=False, default=str)
         )
 
 
-def scalar(connection: duckdb.DuckDBPyConnection, query: str) -> int:
+def scalar(connection: ProgressSQL, query: str) -> int:
     return connection.execute(query).fetchone()[0]
 
 
@@ -104,7 +142,9 @@ def build_snapshot(
     temp_directory: Path,
     git_sha: str,
     limit_problems: int | None = None,
+    memory_limit: str = "512MB",
 ) -> dict:
+    started_at = monotonic()
     if not re.fullmatch(r"[0-9a-fA-F]{40}", git_sha):
         raise SnapshotError("--git-sha must contain exactly 40 hex characters")
     if limit_problems is not None and limit_problems <= 0:
@@ -144,9 +184,10 @@ def build_snapshot(
 
     temp_directory.mkdir(parents=True, exist_ok=True)
     output_dir.parent.mkdir(parents=True, exist_ok=True)
-    connection = duckdb.connect()
+    connection = ProgressSQL(duckdb.connect(), started_at)
     try:
-        connection.execute("SET memory_limit = '512MB'")
+        connection.execute(f"SET memory_limit = {sql_string(memory_limit)}")
+        connection.execute("SET preserve_insertion_order = false")
         connection.execute("SET threads = 1")
         connection.execute("SET TimeZone = 'UTC'")
         connection.execute(
@@ -267,23 +308,45 @@ def build_snapshot(
             SELECT * FROM scoped WHERE verdict <> 'IE' AND epoch IS NOT NULL
             """
         )
+        connection.execute(
+            """
+            CREATE TEMP TABLE eligible_ids AS
+            SELECT submission_id FROM eligible
+            """
+        )
         reject_rows(
             connection,
             "Duplicate eligible submission_id",
             """
-            SELECT submission_id, count(*) AS n FROM eligible
+            SELECT submission_id, count(*) AS n FROM eligible_ids
             GROUP BY submission_id HAVING count(*) > 1
             """,
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE scoped_code_ids AS
+            SELECT c.submission_id
+            FROM code_source c
+            SEMI JOIN eligible_ids i ON i.submission_id = c.submission_id
+            """
         )
         reject_rows(
             connection,
             "Multiple code rows for an eligible submission",
             """
-            SELECT c.submission_id, count(*) AS n
-            FROM code_source c
-            JOIN eligible e ON e.submission_id = c.submission_id
-            GROUP BY c.submission_id HAVING count(*) > 1
+            SELECT submission_id, count(*) AS n
+            FROM scoped_code_ids
+            GROUP BY submission_id HAVING count(*) > 1
             """,
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE eligible_code_hashes AS
+            SELECT c.submission_id,
+                normalized_code_hash(nullif(c.code, '')) AS code_hash
+            FROM code_source c
+            SEMI JOIN eligible_ids i ON i.submission_id = c.submission_id
+            """
         )
         connection.execute(
             """
@@ -312,10 +375,10 @@ def build_snapshot(
                 try_cast(nullif(e.cpu_time, '') AS INTEGER) AS cpu_ms,
                 try_cast(nullif(e.memory, '') AS INTEGER) AS mem_kb,
                 try_cast(nullif(e.code_size, '') AS INTEGER) AS code_bytes,
-                normalized_code_hash(nullif(c.code, '')) AS code_hash,
+                c.code_hash,
                 l.problem_level
             FROM eligible e
-            LEFT JOIN code_source c ON c.submission_id = e.submission_id
+            LEFT JOIN eligible_code_hashes c ON c.submission_id = e.submission_id
             LEFT JOIN levels l ON l.problem_id = e.problem_id
             """
         )
@@ -463,7 +526,7 @@ def build_snapshot(
                 "split_buckets": {"train": [0, 79], "val": [80, 89], "test": [90, 99]},
                 "limit_problems": limit_problems,
                 "problem_ids": problem_ids,
-                "memory_limit": "512MB",
+                "memory_limit": memory_limit,
                 "threads": 1,
                 "temp_directory": str(temp_directory.resolve()),
                 "sequence_scope": "after_language_verdict_date_filters",
@@ -580,6 +643,7 @@ def main() -> int:
     parser.add_argument("--temp-directory", type=Path, required=True)
     parser.add_argument("--git-sha", required=True)
     parser.add_argument("--limit-problems", type=int)
+    parser.add_argument("--memory-limit", default="512MB")
     args = parser.parse_args()
     try:
         manifest = build_snapshot(
@@ -589,6 +653,7 @@ def main() -> int:
             args.temp_directory,
             args.git_sha,
             args.limit_problems,
+            args.memory_limit,
         )
     except (SnapshotError, duckdb.Error, OSError) as error:
         print(f"RL SNAPSHOT FAIL: {error}", file=sys.stderr)

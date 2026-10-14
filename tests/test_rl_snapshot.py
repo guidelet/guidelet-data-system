@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 from unittest.mock import patch
 
 import duckdb
@@ -13,6 +14,7 @@ from pipelines.codenet.rl_snapshot import (
     build_snapshot,
     code_hash,
     file_sha256,
+    main,
     user_split,
 )
 
@@ -383,3 +385,47 @@ def test_copy_failure_does_not_publish_output(tmp_path):
     assert failing_connection.copy_count == 2
     assert not output.exists()
     assert list(tmp_path.glob("v1.tmp-*")) == []
+
+
+def test_memory_limit_cli_sets_duckdb_and_manifest(tmp_path):
+    staging, seeds = fixture_inputs(tmp_path, [submission("s01", "100")])
+    real_connect = duckdb.connect
+    settings = []
+
+    class RecordSettings:
+        def __init__(self):
+            self.connection = real_connect()
+
+        def __getattr__(self, name):
+            return getattr(self.connection, name)
+
+        def execute(self, query, *args, **kwargs):
+            if query.startswith("SET memory_limit ="):
+                settings.append(query)
+            return self.connection.execute(query, *args, **kwargs)
+
+    for name, extra_args, expected in (
+        ("default", [], "512MB"),
+        ("custom", ["--memory-limit", "256MB"], "256MB"),
+    ):
+        output = tmp_path / name
+        arguments = [
+            "rl_snapshot.py",
+            "--staging-dir", str(staging),
+            "--output-dir", str(output),
+            "--seeds-dir", str(seeds),
+            "--temp-directory", str(tmp_path / "spill"),
+            "--git-sha", GIT_SHA,
+            *extra_args,
+        ]
+        with patch.object(sys, "argv", arguments):
+            with patch(
+                "pipelines.codenet.rl_snapshot.duckdb.connect",
+                side_effect=RecordSettings,
+            ):
+                assert main() == 0
+        manifest = json.loads(
+            (output / "manifest.json").read_text(encoding="utf-8")
+        )
+        assert manifest["parameters"]["memory_limit"] == expected
+        assert settings[-1] == f"SET memory_limit = '{expected}'"
