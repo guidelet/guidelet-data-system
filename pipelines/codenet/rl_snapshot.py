@@ -6,8 +6,11 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
+import shutil
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -515,40 +518,51 @@ def build_snapshot(
             },
         }
 
-        # Atomic mkdir refuses an output created by another process.
-        output_dir.mkdir()
-        events_dir = output_dir / "events"
-        events_dir.mkdir()
-        connection.execute(
-            f"""
-            COPY (
-                SELECT * FROM events ORDER BY user_id, ts, submission_id
-            ) TO {sql_string(events_dir / 'part-00000.parquet')}
-            (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 100000)
-            """
+        pending_dir = Path(
+            tempfile.mkdtemp(
+                prefix=f"{output_dir.name}.tmp-{os.getpid()}-",
+                dir=output_dir.parent,
+            )
         )
-        connection.execute(
-            f"""
-            COPY (SELECT * FROM problems ORDER BY problem_id)
-            TO {sql_string(output_dir / 'problems.parquet')}
-            (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 100000)
-            """
-        )
-        manifest["outputs"] = [
-            {
-                "path": str(path.relative_to(output_dir)),
-                "sha256": file_sha256(path),
-                "bytes": path.stat().st_size,
-            }
-            for path in [
-                events_dir / "part-00000.parquet",
-                output_dir / "problems.parquet",
+        try:
+            events_dir = pending_dir / "events"
+            events_dir.mkdir()
+            connection.execute(
+                f"""
+                COPY (
+                    SELECT * FROM events ORDER BY user_id, ts, submission_id
+                ) TO {sql_string(events_dir / 'part-00000.parquet')}
+                (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 100000)
+                """
+            )
+            connection.execute(
+                f"""
+                COPY (SELECT * FROM problems ORDER BY problem_id)
+                TO {sql_string(pending_dir / 'problems.parquet')}
+                (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 100000)
+                """
+            )
+            manifest["outputs"] = [
+                {
+                    "path": str(path.relative_to(pending_dir)),
+                    "sha256": file_sha256(path),
+                    "bytes": path.stat().st_size,
+                }
+                for path in [
+                    events_dir / "part-00000.parquet",
+                    pending_dir / "problems.parquet",
+                ]
             ]
-        ]
-        (output_dir / "manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+            (pending_dir / "manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            if output_dir.exists():
+                raise SnapshotError(f"Immutable output already exists: {output_dir}")
+            os.rename(pending_dir, output_dir)
+        finally:
+            if pending_dir.exists():
+                shutil.rmtree(pending_dir)
         return manifest
     finally:
         connection.close()

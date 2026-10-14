@@ -2,9 +2,11 @@
 
 import hashlib
 import json
+from unittest.mock import patch
 
 import duckdb
 import pytest
+
 from pipelines.codenet.rl_snapshot import (
     SALT,
     SnapshotError,
@@ -348,3 +350,36 @@ def test_verdict_outside_mapping_stops(tmp_path):
         build_snapshot(
             staging, tmp_path / "v1", seeds, tmp_path / "spill", GIT_SHA
         )
+
+
+def test_copy_failure_does_not_publish_output(tmp_path):
+    staging, seeds = fixture_inputs(tmp_path, [submission("s01", "100")])
+    output = tmp_path / "v1"
+    connection = duckdb.connect()
+
+    class FailSecondCopy:
+        def __init__(self):
+            self.copy_count = 0
+
+        def __getattr__(self, name):
+            return getattr(connection, name)
+
+        def execute(self, query, *args, **kwargs):
+            if query.lstrip().upper().startswith("COPY"):
+                self.copy_count += 1
+                if self.copy_count == 2:
+                    raise duckdb.IOException("injected COPY failure")
+            return connection.execute(query, *args, **kwargs)
+
+    failing_connection = FailSecondCopy()
+    with patch(
+        "pipelines.codenet.rl_snapshot.duckdb.connect",
+        return_value=failing_connection,
+    ):
+        with pytest.raises(duckdb.IOException, match="injected COPY failure"):
+            build_snapshot(
+                staging, output, seeds, tmp_path / "spill", GIT_SHA
+            )
+    assert failing_connection.copy_count == 2
+    assert not output.exists()
+    assert list(tmp_path.glob("v1.tmp-*")) == []
