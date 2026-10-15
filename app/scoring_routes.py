@@ -1,3 +1,4 @@
+import io
 import json
 import secrets
 from hmac import compare_digest
@@ -9,6 +10,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     session,
     url_for,
 )
@@ -20,6 +22,11 @@ from app.models.calibration import CalibrationRecord
 from app.models.eval import EvalSet, EvalSetMember
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.warehouse import Problem, Submission
+from app.scoring_export import (
+    ExportForbidden,
+    export_scores_csv,
+    set_is_submitted,
+)
 from app.scoring_service import (
     RATERS,
     ScoringRejected,
@@ -27,6 +34,7 @@ from app.scoring_service import (
     effective_records,
     save_score,
     shuffled_submission_ids,
+    submit_set,
 )
 
 scoring = Blueprint("scoring", __name__, url_prefix="/score")
@@ -134,9 +142,8 @@ def index():
     return render_template("scoring/index.html", rows=rows)
 
 
-@scoring.get("/<eval_set_id>/")
-def set_detail(eval_set_id):
-    eval_set = _get_set(eval_set_id)
+def _set_detail_page(eval_set, *, error=None, status=200):
+    eval_set_id = eval_set.id
     rater = session["scoring_rater"]
     identifiers = shuffled_submission_ids(db.session, eval_set_id, rater)
     own = effective_records(db.session, eval_set_id, rater)
@@ -159,6 +166,55 @@ def set_detail(eval_set_id):
         "scoring/set_detail.html",
         eval_set=eval_set,
         rows=rows,
+        submitted=set_is_submitted(db.session, eval_set_id, rater),
+        other_rater="khoi" if rater == "hau" else "hau",
+        error=error,
+    ), status
+
+
+@scoring.get("/<eval_set_id>/")
+def set_detail(eval_set_id):
+    return _set_detail_page(_get_set(eval_set_id))
+
+
+@scoring.post("/<eval_set_id>/submit")
+def submit(eval_set_id):
+    _get_set(eval_set_id)
+    try:
+        submit_set(db.session, eval_set_id, session["scoring_rater"])
+        db.session.commit()
+    except ScoringRejected as rejected:
+        db.session.rollback()
+        return _set_detail_page(
+            _get_set(eval_set_id),
+            error=str(rejected),
+            status=400,
+        )
+    return redirect(url_for(
+        "scoring.set_detail", eval_set_id=eval_set_id
+    ))
+
+
+@scoring.get("/<eval_set_id>/export/<rater_id>.csv")
+def export(eval_set_id, rater_id):
+    _get_set(eval_set_id)
+    if rater_id not in RATERS:
+        abort(404)
+    try:
+        data = export_scores_csv(
+            db.session,
+            eval_set_id,
+            rater_id,
+            session["scoring_rater"],
+        )
+    except ExportForbidden as rejected:
+        abort(403, description=str(rejected))
+    return send_file(
+        io.BytesIO(data),
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name=f"{rater_id}_{eval_set_id}.csv",
+        max_age=0,
     )
 
 
