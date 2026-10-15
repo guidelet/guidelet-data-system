@@ -7,6 +7,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from .config import load_config
 from .extensions import db, migrate
 from .gold_sampler import evalset_cli
+from .scoring_auth import scoring_cli
+from .scoring_routes import scoring
 from .seed_loader import seed_cli
 from .warehouse_loader import warehouse_cli
 
@@ -27,13 +29,14 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.cli.add_command(seed_cli)
     app.cli.add_command(warehouse_cli)
     app.cli.add_command(evalset_cli)
+    app.cli.add_command(scoring_cli)
+    app.register_blueprint(scoring)
 
     @app.get("/healthz")
     def healthz():
         try:
             db.session.execute(text("SELECT 1"))
         except SQLAlchemyError:
-            # Ghi chi tiết vào log, không trả chuỗi lỗi ra ngoài.
             log.exception("healthz: không kết nối được DB")
             return jsonify(status="error", db="unreachable"), 503
         return jsonify(status="ok", db="ok")

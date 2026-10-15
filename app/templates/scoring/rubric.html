@@ -1,0 +1,46 @@
+<h2>Barem v1.1</h2>
+<p>Mức: 4 Vượt mức cần thiết · 3 Đạt — mốc chuẩn · 2 Chưa đạt, vấn đề cục bộ · 1 Có vấn đề mang tính hệ thống.</p>
+<div style="overflow-x:auto">
+<table class="rubric">
+  <thead>
+    <tr><th>Tiêu chí</th><th>Mức 4</th><th>Mức 3</th><th>Mức 2</th><th>Mức 1</th><th>N/A khi</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>B1 Cấu trúc &amp; phân rã</th>
+      <td>Phân rã theo ranh giới logic rõ ràng, phù hợp quy mô bài; tái sử dụng khi có lợi</td>
+      <td>Tách đơn vị hợp lý, mỗi đơn vị một việc; không trùng lặp đáng kể</td>
+      <td>Tách chưa nhất quán, hoặc trùng lặp cục bộ vài dòng</td>
+      <td>Trùng lặp cả khối, hoặc gộp nhiều trách nhiệm không có ranh giới</td>
+      <td>Bài dưới ~15 dòng, không có ranh giới nào để tách (xem R2)</td>
+    </tr>
+    <tr>
+      <th>B2 Đặt tên &amp; độ rõ</th>
+      <td>Tên phản ánh đúng vai trò; đọc hiểu không cần chú thích</td>
+      <td>Tên đọc ra được vai trò; biểu thức hiểu trong một lần đọc</td>
+      <td>Có tên chung chung (<code>temp</code>, <code>data</code>) ở chỗ quan trọng</td>
+      <td>Phần lớn tên không mang thông tin, hoặc gây hiểu nhầm</td>
+      <td>Không áp dụng — luôn phải cho điểm</td>
+    </tr>
+    <tr>
+      <th>B3 Trình bày &amp; tài liệu</th>
+      <td>Nhất quán quy ước ngôn ngữ; chú thích đúng chỗ, không thừa</td>
+      <td>Đúng quy ước cơ bản; không magic number ở chỗ quan trọng</td>
+      <td>Quy ước không nhất quán trong cùng tệp; nhiều magic number</td>
+      <td>Không theo quy ước nào; còn code chết hoặc bị chú thích lại</td>
+      <td>Không áp dụng — luôn phải cho điểm</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+<p>Quy tắc bắt buộc: (1) Mức 1 hoặc 2 phải có số dòng bằng chứng. (2) B1 đánh giá theo quy mô và ranh giới logic thực tế; không mặc định phạt việc không tách hàm. (3) N/A khác "không chắc"; N/A chỉ dùng cho B1. (4) B2, B3 để N/A là lỗi chấm. (5) Bài không biên dịch được vẫn chấm B1–B3. (6) Không để đúng/sai hay hiệu năng ảnh hưởng điểm.</p>
+<p>R1: Một khối logic trong <code>main</code> có thể được tính là một đơn vị, nếu ranh giới trách nhiệm của khối rõ ràng. Chỉ xuống dòng không tự chứng minh là đã phân rã.</p>
+<p>R2: B1 = N/A chỉ khi đồng thời bài ngắn và không có ranh giới nào đáng tách. Bài ngắn nhưng có đoạn trùng lặp thực sự có thể gộp hợp lý thì cho điểm B1.</p>
+<p>R3: Thiếu chú thích không phải căn cứ để hạ B3 xuống mức 1–2. "Không cần chú thích" nghĩa là vai trò của khối và thao tác đã rõ từ mã nguồn, tên và ngữ cảnh đề.</p>
+<p>R4: Hằng số hoặc tên lệnh lấy từ đề, có vai trò rõ, không bị phạt là magic number.</p>
+<p>R5: <code>i</code>, <code>j</code>, <code>k</code> được chấp nhận cho biến đếm có phạm vi ngắn.</p>
+<p>R6: Chấm theo ngôn ngữ và phiên bản thực tế của bài. Không trừ điểm vì người chấm không quen cú pháp.</p>
+<p>R7: Tên lấy đúng từ đề bài và vai trò rõ ràng thì không tính là tên chung chung.</p>
+<p>R8: B3 mức 4 đòi hỏi nhất quán quy ước ngôn ngữ ở mọi chỗ: đặt tên, thụt lề, khoảng trắng. Thiếu chú thích không loại mức 4, nhưng cũng không đủ để lên mức 4.</p>
+<p>R9: Thụt lề sai làm khó theo dõi khối → B3 mức 2. Thiếu dòng trống đến mức khó nhận ra các khối → B3 mức 2. Thiếu dòng trống nhẹ → chỉ ngăn mức 4. Dòng trống không dùng làm căn cứ chấm B1.</p>
+<p>R10: Xét R2 trước. Code trùng lặp: gộp được hợp lý và lặp nguyên dạng ≥ 3 lần → B1 mức 1; gộp được hợp lý và lặp 2 lần → B1 mức 2; khó gộp hợp lý trong chính ngôn ngữ đó → tối đa mức 2, ghi lý do vào rationale.</p>

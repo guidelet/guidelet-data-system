@@ -1,13 +1,15 @@
 import os
 from urllib.parse import quote_plus
 
+from .scoring_auth import decode_scorer_users
+
 
 def _database_url() -> str:
-    """Ưu tiên DATABASE_URL (CI đặt sẵn); nếu không có thì ghép từ POSTGRES_* trong env_file."""
+    """Ưu tiên DATABASE_URL; nếu thiếu thì ghép từ POSTGRES_*."""
     if url := os.environ.get("DATABASE_URL"):
         return url
     user = os.environ["POSTGRES_USER"]
-    password = quote_plus(os.environ["POSTGRES_PASSWORD"])  # mật khẩu có ký tự đặc biệt
+    password = quote_plus(os.environ["POSTGRES_PASSWORD"])
     host = os.environ.get("POSTGRES_HOST", "db")
     port = os.environ.get("POSTGRES_PORT", "5432")
     name = os.environ["POSTGRES_DB"]
@@ -21,4 +23,8 @@ def load_config() -> dict:
         "SQLALCHEMY_DATABASE_URI": _database_url(),
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,
         "SQLALCHEMY_ENGINE_OPTIONS": {"pool_pre_ping": True},
+        "SCORER_USERS": decode_scorer_users(
+            os.environ.get("SCORER_USERS_B64", "")
+        ),
+        "SESSION_COOKIE_SAMESITE": "Lax",
     }

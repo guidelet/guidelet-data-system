@@ -1,0 +1,22 @@
+{% extends "scoring/base.html" %}
+{% block content %}
+<p><a href="{{ url_for('scoring.index') }}">← Danh sách tập</a></p>
+<h1>{{ eval_set.id }}</h1>
+<table>
+  <thead>
+    <tr><th>Thứ tự</th><th>Mã bài</th><th>Ngôn ngữ</th><th>Trạng thái của bạn</th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.number }}</td>
+      <td><a href="{{ url_for('scoring.score_submission', eval_set_id=eval_set.id, submission_id=row.submission.id) }}">{{ row.submission.id }}</a></td>
+      <td>{{ row.submission.originalLanguage.value }}</td>
+      <td>{{ "Đã nộp" if row.submitted else ("Đã chấm" if row.completed else "Chưa chấm") }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4">Tập chưa có bài.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
