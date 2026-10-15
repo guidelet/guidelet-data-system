@@ -1,2 +1,3 @@
 id,confidenceThreshold,gateThreshold,levelCount,notes
 v1.0,,,4,"Trọng số theo 02 mục B.2d; ngưỡng chưa chốt (D2a)"
+v1.1,,,4,"v1.0 + quy tắc biên R1–R10 (D2a.29–D2a.31), khóa 14/10/2026 14:32 +07"
