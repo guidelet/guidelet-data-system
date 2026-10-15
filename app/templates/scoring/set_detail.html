@@ -1,0 +1,41 @@
+{% extends "scoring/base.html" %}
+{% block content %}
+<p><a href="{{ url_for('scoring.index') }}">← Danh sách tập</a></p>
+<h1>{{ eval_set.id }}</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if submitted %}
+<p class="notice">Tập đã nộp — lưu sẽ tạo bản sửa mới</p>
+{% endif %}
+<table>
+  <thead>
+    <tr><th>Thứ tự</th><th>Mã bài</th><th>Ngôn ngữ</th><th>Trạng thái của bạn</th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.number }}</td>
+      <td><a href="{{ url_for('scoring.score_submission', eval_set_id=eval_set.id, submission_id=row.submission.id) }}">{{ row.submission.id }}</a></td>
+      <td>{{ row.submission.originalLanguage.value }}</td>
+      <td>{{ "Đã nộp" if row.submitted else ("Đã chấm" if row.completed else "Chưa chấm") }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4">Tập chưa có bài.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<div class="panel" style="margin-top:20px">
+  <p>Chỉ nộp được khi bạn đã chấm đủ mọi bài trong tập.</p>
+  <form method="post" action="{{ url_for('scoring.submit', eval_set_id=eval_set.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit">Nộp tập</button>
+  </form>
+  <p>
+    <a href="{{ url_for('scoring.export', eval_set_id=eval_set.id, rater_id=current_rater) }}">Tải CSV của tôi</a>
+  </p>
+  <p>
+    <a href="{{ url_for('scoring.export', eval_set_id=eval_set.id, rater_id=other_rater) }}">Tải CSV của {{ other_rater }}</a>
+    — chỉ mở khi cả hai đã nộp tập.
+  </p>
+</div>
+{% endblock %}

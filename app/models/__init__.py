@@ -1,3 +1,4 @@
+from .calibration import CalibrationRecord
 from .eval import EvalSet, EvalSetMember
 from .label import CriterionScore, EvidenceLine, QualityScore
 from .seed import (
@@ -25,4 +26,5 @@ __all__ = [
     "EvidenceLine",
     "EvalSet",
     "EvalSetMember",
+    "CalibrationRecord",
 ]

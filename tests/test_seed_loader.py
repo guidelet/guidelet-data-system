@@ -65,8 +65,8 @@ def test_seed_load_twice_is_unchanged(app, seed_session):
     assert len(before["base_technique"]) == 172
     assert len(before["concept"]) == 46
     assert len(before["criterion"]) == 4
-    assert len(before["rubric_config"]) == 1
-    assert len(before["rubric_weight"]) == 4
+    assert len(before["rubric_config"]) == 2
+    assert len(before["rubric_weight"]) == 8
 
 
 def test_dry_run_does_not_write(app, seed_session):
