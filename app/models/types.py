@@ -87,9 +87,44 @@ class EvalSetRole(enum.Enum):
     CALC = "CALC"
 
 
-def complexity_columns(axis: str) -> dict:
+class TestKind(enum.Enum):
+    MAIN = "MAIN"
+    EDGE = "EDGE"
+    PERF = "PERF"
+
+
+class TestOrigin(enum.Enum):
+    IMPORTED = "IMPORTED"
+    AUTHORED = "AUTHORED"
+    GENERATED = "GENERATED"
+
+
+class OracleType(enum.Enum):
+    CONSENSUS = "CONSENSUS"
+    LLM = "LLM"
+    NONE = "NONE"
+    IMPORTED = "IMPORTED"
+
+
+class Retention(enum.Enum):
+    ACTIVE = "ACTIVE"
+    RETIRED = "RETIRED"
+
+
+class VerificationStatus(enum.Enum):
+    UNVERIFIED = "UNVERIFIED"
+    VERIFIED = "VERIFIED"
+
+
+class FidelityCheck(enum.Enum):
+    PASSED = "PASSED"
+    INCOMPLETE = "INCOMPLETE"
+    FLAGGED = "FLAGGED"
+
+
+def complexity_columns(axis: str, *, raw_nullable: bool = True) -> dict:
     return {
-        f"{axis}Raw": mapped_column(Text, nullable=True),
+        f"{axis}Raw": mapped_column(Text, nullable=raw_nullable),
         f"{axis}PolyExp": mapped_column(Numeric(6, 3), nullable=True),
         f"{axis}LogExp": mapped_column(SmallInteger, nullable=True),
         f"{axis}Kind": mapped_column(
