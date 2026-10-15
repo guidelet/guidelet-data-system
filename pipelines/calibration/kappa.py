@@ -170,8 +170,11 @@ def validate_rows(rows: list[dict], label: str) -> dict[str, dict]:
 
     for name in ("rubricVersion", "measurementNumber"):
         values = {row[name] for row in rows}
-        if len(values) != 1 or any(is_blank(value) for value in values):
-            errors.append(f"{label}: {name} phải duy nhất và không rỗng")
+        if name == "rubricVersion":
+            if len(values) != 1 or any(is_blank(value) for value in values):
+                errors.append(f"{label}: {name} phải duy nhất và không rỗng")
+        elif len(values) != 1:
+            errors.append(f"{label}: {name} phải duy nhất (được phép rỗng)")
 
     if errors:
         raise InputError("\n".join(errors))

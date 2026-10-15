@@ -161,7 +161,6 @@ def test_invalid_corrections(tmp_path, capsys, kind):
         ("language", "   "),
         ("sourceSubmissionId", ""),
         ("rubricVersion", ""),
-        ("measurementNumber", ""),
     ],
 )
 def test_invalid_active_rows(tmp_path, field, value):
@@ -169,6 +168,44 @@ def test_invalid_active_rows(tmp_path, field, value):
     rows[1][field] = value
     code, _, _ = execute(tmp_path, rows, varied_rows())
     assert code != 0
+
+
+def test_empty_measurement_number_in_both_v1_files(tmp_path):
+    a = varied_rows()
+    b = varied_rows()
+    for row in [*a, *b]:
+        row["measurementNumber"] = ""
+    code, report, _ = execute(tmp_path, a, b)
+    assert code == 0
+    assert report["parameters"]["phase"] == "V1"
+    assert report["parameters"]["measurementNumber"] == ""
+    assert report["main"]["B2"]["n"] == 24
+
+
+@pytest.mark.parametrize(
+    ("value_a", "value_b"),
+    [("", "1"), ("1", "")],
+)
+def test_empty_measurement_number_mismatch(tmp_path, capsys, value_a, value_b):
+    a = varied_rows()
+    b = varied_rows()
+    for row in a:
+        row["measurementNumber"] = value_a
+    for row in b:
+        row["measurementNumber"] = value_b
+    code, _, out = execute(tmp_path, a, b)
+    assert code == 1
+    assert "Hai file khác measurementNumber" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_measurement_number_must_be_unique_within_file(tmp_path, capsys):
+    a = varied_rows()
+    a[0]["measurementNumber"] = ""
+    code, _, out = execute(tmp_path, a, varied_rows())
+    assert code == 1
+    assert "measurementNumber phải duy nhất" in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_submission_set_mismatch(tmp_path, capsys):
