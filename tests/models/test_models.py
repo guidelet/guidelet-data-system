@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.models.eval import EvalSet
-from app.models.label import CriterionScore, QualityScore
+from app.models.label import Approach, CriterionScore, QualityScore, ReferenceImpl
 from app.models.seed import BaseTechnique, Criterion, RubricConfig, RubricWeight
 from app.models.types import (
     ComplexityKind,
@@ -165,6 +165,52 @@ def test_criterion_score_fk_rubric_weight(db_session):
     c1 = Criterion(id="c1_fk", nameVi="Test")
     rw = RubricWeight(rubricConfigId="v1_fk", criterionId="c1_fk", weight=1.0)
     db_session.add_all([rc, c1, rw])
+    db_session.flush()
+
+    problem = Problem(
+        id="p1_criterion_fk",
+        title="Test",
+        statement="Test",
+        tier=DataTier.BULK,
+        sourcePlatform=SourcePlatform.CODENET,
+        sourceId="p1_criterion_fk",
+        license=License.MIT,
+        testCoverage=CovEnum.NONE,
+        specialJudge=False,
+    )
+    db_session.add(problem)
+    db_session.flush()
+
+    approach = Approach(
+        id="p1_criterion_fk::test",
+        problemId=problem.id,
+        nameVi="Test",
+        ideaSummary="Test",
+        timeTypicalRaw="O(1)",
+        timeTypicalKind=ComplexityKind.POLYLOG,
+        timeTypicalPolyExp=0,
+        timeTypicalLogExp=0,
+        timeWorstRaw="O(1)",
+        timeWorstKind=ComplexityKind.POLYLOG,
+        timeWorstPolyExp=0,
+        timeWorstLogExp=0,
+        spaceWorstRaw="O(1)",
+        spaceWorstKind=ComplexityKind.POLYLOG,
+        spaceWorstPolyExp=0,
+        spaceWorstLogExp=0,
+        isDominated=False,
+        teaches="Test",
+    )
+    db_session.add(approach)
+    db_session.flush()
+
+    reference = ReferenceImpl(
+        id="ref1",
+        approachId=approach.id,
+        language=Language.PYTHON,
+        code="pass",
+    )
+    db_session.add(reference)
     db_session.flush()
 
     qs = QualityScore(

@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     SmallInteger,
     Text,
@@ -22,8 +23,11 @@ from app.models.types import (
     Language,
     Level,
     License,
+    OracleType,
     SourcePlatform,
     TestCoverage,
+    TestKind,
+    TestOrigin,
     Verdict,
     complexity_checks,
     complexity_columns,
@@ -149,4 +153,74 @@ class Submission(db.Model):
             "problemId",
             "submittedAt",
         ),
+    )
+
+
+class TestCase(db.Model):
+    __tablename__ = "test_case"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    problemId: Mapped[str] = mapped_column(
+        ForeignKey("problem.id", ondelete="CASCADE")
+    )
+    kind: Mapped[TestKind] = mapped_column(
+        SQLEnum(TestKind, name="test_kind_enum", native_enum=True)
+    )
+    input: Mapped[str] = mapped_column(Text)
+    expectedOutput: Mapped[str | None] = mapped_column(Text)
+    verdictOnly: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    edgeType: Mapped[str | None] = mapped_column(Text)
+    origin: Mapped[TestOrigin] = mapped_column(
+        SQLEnum(TestOrigin, name="test_origin_enum", native_enum=True)
+    )
+    oracleType: Mapped[OracleType] = mapped_column(
+        SQLEnum(OracleType, name="oracle_type_enum", native_enum=True)
+    )
+    originNote: Mapped[str | None] = mapped_column(Text)
+    sourceCaseKey: Mapped[str] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint("problemId", "sourceCaseKey"),
+        UniqueConstraint("id", "problemId"),
+        CheckConstraint(
+            "kind <> 'PERF' OR "
+            '("verdictOnly" AND "expectedOutput" IS NULL '
+            'AND "oracleType" = \'NONE\' AND "edgeType" IS NULL)',
+            name="kind_perf",
+        ),
+        CheckConstraint(
+            "kind <> 'EDGE' OR "
+            '("edgeType" IS NOT NULL AND "expectedOutput" IS NOT NULL)',
+            name="kind_edge",
+        ),
+        CheckConstraint(
+            "kind <> 'MAIN' OR "
+            '("edgeType" IS NULL AND "expectedOutput" IS NOT NULL)',
+            name="kind_main",
+        ),
+    )
+
+
+class TestResult(db.Model):
+    __tablename__ = "test_result"
+    submissionId: Mapped[str] = mapped_column(Text, primary_key=True)
+    testCaseId: Mapped[str] = mapped_column(Text, primary_key=True)
+    problemId: Mapped[str] = mapped_column(Text)
+    verdict: Mapped[Verdict] = mapped_column(
+        SQLEnum(Verdict, name="verdict_enum", native_enum=True)
+    )
+    runtimeMs: Mapped[int | None] = mapped_column(Integer)
+    memoryKb: Mapped[int | None] = mapped_column(Integer)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["submissionId", "problemId"],
+            ["submission.id", "submission.problemId"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["testCaseId", "problemId"],
+            ["test_case.id", "test_case.problemId"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("verdict <> 'CE'", name="verdict_not_ce"),
     )
