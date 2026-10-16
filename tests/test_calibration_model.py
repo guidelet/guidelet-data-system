@@ -169,7 +169,7 @@ def test_calibration_migration_upgrade_and_downgrade(app):
                     temporary_engine, present=True
                 )
 
-                downgrade(revision="-1")
+                downgrade(revision="af9a6ca01001")
                 _assert_calibration_objects(
                     temporary_engine, present=False
                 )
