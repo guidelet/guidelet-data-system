@@ -67,6 +67,8 @@ def literal(value: object) -> str:
 
 def language_family(value: str | None) -> str:
     value = (value or "").strip().lower()
+    if "c#" in value:
+        return "khác"
     if "python" in value or "pypy" in value:
         return "Python"
     if "c++" in value or "clang++" in value:

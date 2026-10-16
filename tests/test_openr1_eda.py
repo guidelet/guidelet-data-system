@@ -205,11 +205,16 @@ def test_language_families():
     cases = {
         "PyPy 3-64": "Python",
         "Python 3": "Python",
+        "C# 8": "khác",
+        "C# Mono 6.8": "khác",
+        "C# 10": "khác",
         "GNU C11": "C",
         "GNU C++17": "C++",
         "Clang++20": "C++",
+        "Clang++17 Diagnostics": "C++",
         "Java 17": "Java",
         "JavaScript": "khác",
+        "Kotlin 1.7": "khác",
         "unrecognized language": "khác",
         None: "khác",
     }
