@@ -1,6 +1,17 @@
 from .calibration import CalibrationRecord
 from .eval import EvalSet, EvalSetMember
-from .label import CriterionScore, EvidenceLine, QualityScore
+from .label import (
+    Approach,
+    ApproachConcept,
+    CriterionScore,
+    DetectedTechnique,
+    EvidenceLine,
+    PerfExpectation,
+    QualityScore,
+    ReferenceImpl,
+    TechniqueTransfer,
+    TechniqueUsage,
+)
 from .seed import (
     BaseTechnique,
     Concept,
@@ -9,7 +20,7 @@ from .seed import (
     RubricConfig,
     RubricWeight,
 )
-from .warehouse import Learner, Problem, Submission
+from .warehouse import Learner, Problem, Submission, TestCase, TestResult
 
 __all__ = [
     "Concept",
@@ -27,4 +38,13 @@ __all__ = [
     "EvalSet",
     "EvalSetMember",
     "CalibrationRecord",
+    "TestCase",
+    "TestResult",
+    "Approach",
+    "ApproachConcept",
+    "TechniqueUsage",
+    "TechniqueTransfer",
+    "ReferenceImpl",
+    "DetectedTechnique",
+    "PerfExpectation",
 ]
