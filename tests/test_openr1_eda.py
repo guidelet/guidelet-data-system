@@ -173,6 +173,7 @@ def inputs(tmp_path):
             """,
             codenet,
         )
+    (raw / "codeforces-cots" / ".cache").mkdir()
     return raw, codenet
 
 
