@@ -764,7 +764,11 @@ def build_eda(args: argparse.Namespace, temp_directory: Path) -> dict:
         m3["python_ac_problems"] = comparison[1]
 
         cots_root = raw / "codeforces-cots"
-        subsets = sorted(path for path in cots_root.iterdir() if path.is_dir())
+        subsets = sorted(
+            path
+            for path in cots_root.iterdir()
+            if path.is_dir() and path.name != ".cache"
+        )
         if not subsets:
             raise EDAError(f"Thiếu subset CoT: {cots_root}")
         m4 = {}
