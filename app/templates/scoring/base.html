@@ -36,7 +36,24 @@
     fieldset { margin: 18px 0; border: 1px solid #9aa9bd; }
     fieldset label.choice { display: inline-block; margin: 8px 12px 8px 0; }
     .login { max-width: 420px; margin: 40px auto; }
-    @media (max-width: 1000px) {
+    .scoring-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+    .scoring-controls { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+    .source-scroll { display: flex; overflow: auto; margin-top: 16px; background: #ffffff; }
+    .source-scroll pre { margin: 0; padding: 12px; white-space: pre; tab-size: 4; font: 14px/1.5 ui-monospace, monospace; }
+    .line-numbers { color: #526071; border-right: 1px solid #9aa9bd; user-select: none; text-align: right; }
+    .source-code { flex: 1; color: #172033; }
+    .rubric-rule { font-size: 14px; font-weight: normal; }
+    .mandatory-rules { position: sticky; top: 0; z-index: 1; padding: 12px; background: #fff6d8; border: 1px solid #ad7d12; }
+    .criterion summary { cursor: pointer; font-weight: bold; padding: 12px 0; }
+    fieldset label.choice { display: block; }
+    .rubric-jump { display: none; }
+    @media (max-width: 1023px) {
+      .scoring-layout { display: flex; flex-direction: column; }
+      .source-column, .scoring-controls { width: 100%; }
+      .scoring-controls { order: -1; position: static; max-height: none; overflow: visible; }
+      .mandatory-rules { position: static; }
+      .rubric-jump { display: block; position: fixed; right: 12px; bottom: 12px; padding: 10px; background: white; border: 1px solid #174fa8; z-index: 2; }
+
       .grid { grid-template-columns: 1fr; }
       main { padding: 0 12px 24px; }
       header { padding: 12px; flex-wrap: wrap; }

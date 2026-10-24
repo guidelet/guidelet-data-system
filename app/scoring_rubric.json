@@ -1,0 +1,130 @@
+{
+  "version": "v1.1-merged",
+  "legend": "Mức: 4 Vượt mức cần thiết · 3 Đạt — mốc chuẩn · 2 Chưa đạt, vấn đề cục bộ · 1 Có vấn đề mang tính hệ thống.",
+  "mandatory": "Quy tắc bắt buộc: (1) Mức 1 hoặc 2 phải có số dòng bằng chứng. (2) B1 đánh giá theo quy mô và ranh giới logic thực tế; không mặc định phạt việc không tách hàm. (3) N/A khác \"không chắc\"; N/A chỉ dùng cho B1. (4) B2, B3 để N/A là lỗi chấm. (5) Bài không biên dịch được vẫn chấm B1–B3. (6) Không để đúng/sai hay hiệu năng ảnh hưởng điểm.",
+  "criteria": {
+    "B1": {
+      "title": "B1 Cấu trúc & phân rã",
+      "levels": {
+        "4": {
+          "text": "Phân rã theo ranh giới logic rõ ràng, phù hợp quy mô bài; tái sử dụng khi có lợi",
+          "rules": [
+            "1"
+          ]
+        },
+        "3": {
+          "text": "Tách đơn vị hợp lý, mỗi đơn vị một việc; không trùng lặp đáng kể",
+          "rules": [
+            "1"
+          ]
+        },
+        "2": {
+          "text": "Tách chưa nhất quán, hoặc trùng lặp cục bộ vài dòng",
+          "rules": [
+            "10"
+          ]
+        },
+        "1": {
+          "text": "Trùng lặp cả khối, hoặc gộp nhiều trách nhiệm không có ranh giới",
+          "rules": [
+            "10"
+          ]
+        }
+      },
+      "na": {
+        "text": "Bài dưới ~15 dòng, không có ranh giới nào để tách (xem R2)",
+        "rules": [
+          "2"
+        ]
+      },
+      "general": [
+        "9",
+        "10"
+      ]
+    },
+    "B2": {
+      "title": "B2 Đặt tên & độ rõ",
+      "levels": {
+        "4": {
+          "text": "Tên phản ánh đúng vai trò; đọc hiểu không cần chú thích",
+          "rules": [
+            "3"
+          ]
+        },
+        "3": {
+          "text": "Tên đọc ra được vai trò; biểu thức hiểu trong một lần đọc",
+          "rules": []
+        },
+        "2": {
+          "text": "Có tên chung chung (temp, data) ở chỗ quan trọng",
+          "rules": [
+            "5",
+            "7"
+          ]
+        },
+        "1": {
+          "text": "Phần lớn tên không mang thông tin, hoặc gây hiểu nhầm",
+          "rules": [
+            "5"
+          ]
+        }
+      },
+      "na": {
+        "text": "Không áp dụng — luôn phải cho điểm",
+        "rules": []
+      },
+      "general": []
+    },
+    "B3": {
+      "title": "B3 Trình bày & tài liệu",
+      "levels": {
+        "4": {
+          "text": "Nhất quán quy ước ngôn ngữ; chú thích đúng chỗ, không thừa",
+          "rules": [
+            "8",
+            "9"
+          ]
+        },
+        "3": {
+          "text": "Đúng quy ước cơ bản; không magic number ở chỗ quan trọng",
+          "rules": [
+            "4"
+          ]
+        },
+        "2": {
+          "text": "Quy ước không nhất quán trong cùng tệp; nhiều magic number",
+          "rules": [
+            "4",
+            "9"
+          ]
+        },
+        "1": {
+          "text": "Không theo quy ước nào; còn code chết hoặc bị chú thích lại",
+          "rules": []
+        }
+      },
+      "na": {
+        "text": "Không áp dụng — luôn phải cho điểm",
+        "rules": []
+      },
+      "general": [
+        "3"
+      ]
+    }
+  },
+  "rules": {
+    "1": "Một khối logic trong main có thể được tính là một đơn vị, nếu ranh giới trách nhiệm của khối rõ ràng. Chỉ xuống dòng không tự chứng minh là đã phân rã.",
+    "2": "B1 = N/A chỉ khi đồng thời bài ngắn và không có ranh giới nào đáng tách. Bài ngắn nhưng có đoạn trùng lặp thực sự có thể gộp hợp lý thì cho điểm B1.",
+    "3": "Thiếu chú thích không phải căn cứ để hạ B3 xuống mức 1–2. \"Không cần chú thích\" nghĩa là vai trò của khối và thao tác đã rõ từ mã nguồn, tên và ngữ cảnh đề.",
+    "4": "Hằng số hoặc tên lệnh lấy từ đề, có vai trò rõ, không bị phạt là magic number.",
+    "5": "i, j, k được chấp nhận cho biến đếm có phạm vi ngắn.",
+    "6": "Chấm theo ngôn ngữ và phiên bản thực tế của bài. Không trừ điểm vì người chấm không quen cú pháp.",
+    "7": "Tên lấy đúng từ đề bài và vai trò rõ ràng thì không tính là tên chung chung.",
+    "8": "B3 mức 4 đòi hỏi nhất quán quy ước ngôn ngữ ở mọi chỗ: đặt tên, thụt lề, khoảng trắng. Thiếu chú thích không loại mức 4, nhưng cũng không đủ để lên mức 4.",
+    "9": "Thụt lề sai làm khó theo dõi khối → B3 mức 2. Thiếu dòng trống đến mức khó nhận ra các khối → B3 mức 2. Thiếu dòng trống nhẹ → chỉ ngăn mức 4. Dòng trống không dùng làm căn cứ chấm B1.",
+    "10": "Xét R2 trước. Code trùng lặp: gộp được hợp lý và lặp nguyên dạng ≥ 3 lần → B1 mức 1; gộp được hợp lý và lặp 2 lần → B1 mức 2; khó gộp hợp lý trong chính ngôn ngữ đó → tối đa mức 2, ghi lý do vào rationale."
+  },
+  "general": [
+    "6"
+  ]
+}
