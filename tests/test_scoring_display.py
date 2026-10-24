@@ -12,7 +12,7 @@ from flask import Flask, render_template
 from app.scoring_display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
 from app.scoring_routes import scoring
 
-SOURCE = (Path(__file__).parents[1] / "docs/barem/barem_v1.1-merged.md").read_text(
+SOURCE = (Path(__file__).parent / "fixtures/barem_v1_1_merged.md").read_text(
     encoding="utf-8"
 )
 
@@ -196,13 +196,6 @@ def test_short_radio_labels_and_no_legacy_rule_codes():
     ).read_text(encoding="utf-8")
     assert "show_rules" not in template
     assert "scoring/rubric.html" not in template
-
-
-def test_original_rubric_is_archived_verbatim():
-    root = Path(__file__).parents[1]
-    assert (root / "docs/barem/v1.1-original.html").read_text(encoding="utf-8") == (
-        root / "tests/fixtures/rubric_v1_1.html"
-    ).read_text(encoding="utf-8")
 
 
 def test_notes_gate_still_hides_rubric():

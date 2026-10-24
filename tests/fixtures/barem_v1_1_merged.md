@@ -1,6 +1,6 @@
 # Barem v1.1-merged
 
-Phiên bản: v1.1-merged (25/10/2026). Gộp tường minh R1–R10 và Quy tắc bắt buộc (1)–(6) của barem v1.1 vào các tiêu chí và mức điểm. Không đổi nghĩa so với v1.1. Bản gốc lưu tại `docs/barem/v1.1-original.html`.
+Phiên bản: v1.1-merged (25/10/2026). Gộp tường minh R1–R10 và Quy tắc bắt buộc (1)–(6) của barem v1.1 vào các tiêu chí và mức điểm. Không đổi nghĩa so với v1.1. Bản gốc lưu tại `tests/fixtures/rubric_v1_1.html`.
 
 Mức: 4 Vượt mức cần thiết · 3 Đạt — mốc chuẩn · 2 Chưa đạt, vấn đề cục bộ · 1 Có vấn đề mang tính hệ thống.
 

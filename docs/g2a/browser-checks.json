@@ -1,8 +1,0 @@
-{
-  "fixture": "synthetic samples rendered through scoring/score.html",
-  "results": [
-    "python: verbatim browser text, syntax, whitespace roundtrip, sticky and independent scroll, collapsible global rules, no R codes, radio shortcuts, collapse: PASS",
-    "cpp: verbatim browser text, syntax, whitespace roundtrip, sticky and independent scroll, collapsible global rules, no R codes, radio shortcuts, collapse: PASS",
-    "390px: stacked rubric above source, no page overflow, quick return: PASS"
-  ]
-}

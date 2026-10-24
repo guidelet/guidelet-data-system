@@ -18,3 +18,4 @@ venv/
 .ruff_cache/
 .idea/
 .vscode/
+_review/
