@@ -2,7 +2,6 @@
 
 import html
 import re
-from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,21 +12,9 @@ from flask import Flask, render_template
 from app.scoring_display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
 from app.scoring_routes import scoring
 
-SOURCE = (Path(__file__).parent / "fixtures/rubric_v1_1.html").read_text(
+SOURCE = (Path(__file__).parent / "fixtures/barem_v1_1_merged.md").read_text(
     encoding="utf-8"
 )
-EXPECTED = {
-    "R1": ["B1:4", "B1:3"],
-    "R2": ["B1:na"],
-    "R3": ["B3:general", "B2:4"],
-    "R4": ["B3:3", "B3:2"],
-    "R5": ["B2:2", "B2:1"],
-    "R6": ["general"],
-    "R7": ["B2:2"],
-    "R8": ["B3:4"],
-    "R9": ["B3:2", "B3:4", "B1:general"],
-    "R10": ["B1:1", "B1:2", "B1:general"],
-}
 
 
 class Text(HTMLParser):
@@ -124,45 +111,91 @@ def test_indentation_warning(code, expected):
     assert ("Thụt lề trộn:" in render_screen(code)) is expected
 
 
-def test_rubric_source_text_unchanged():
-    paras = re.findall(r"<p>(.*?)</p>", SOURCE, re.S)
-    assert RUBRIC["legend"] == text(paras[0])
-    assert RUBRIC["mandatory"] == text(paras[1])
-    for index, paragraph in enumerate(paras[2:], 1):
-        assert f"R{index}: " + RUBRIC["rules"][str(index)] == text(paragraph)
-    rows = re.findall(r"<tr>(.*?)</tr>", SOURCE, re.S)[1:]
-    for criterion, row in zip(["B1", "B2", "B3"], rows, strict=True):
-        cells = re.findall(r"<t[hd]>(.*?)</t[hd]>", row, re.S)
-        data = RUBRIC["criteria"][criterion]
-        assert data["title"] == text(cells[0])
-        for level, cell in zip(["4", "3", "2", "1"], cells[1:5], strict=True):
-            assert data["levels"][level]["text"] == text(cell)
-        assert data["na"]["text"] == text(cells[5])
+def test_merged_rubric_matches_markdown_source_and_rendered_text():
+    sections = re.split(r"^## ", SOURCE, flags=re.M)
+    general = next(
+        section for section in sections if section.startswith("Quy tắc chung")
+    )
+    rules = re.findall(r"^\d+\. (.+)$", general, re.M)
+    assert RUBRIC["global_rules"] == rules
     assert RUBRIC["version"] == "v1.1-merged"
-
-
-def test_every_rendered_rule_has_exact_position_and_text():
+    assert RUBRIC["legend"] == next(
+        line for line in SOURCE.splitlines() if line.startswith("Mức:")
+    )
+    assert set(RUBRIC) == {"version", "legend", "global_rules", "criteria"}
     page = render_screen()
-    occurrences = re.findall(
-        r'<p class="rubric-rule" data-rule="(R\d+)" data-position="([^"]+)">(.*?)</p>',
-        page,
-        re.S,
-    )
-    assert Counter((r, pos) for r, pos, _ in occurrences) == Counter(
-        (r, pos) for r, positions in EXPECTED.items() for pos in positions
-    )
-    source_rules = {
-        f"R{i}": text(p)
-        for i, p in enumerate(re.findall(r"<p>(.*?)</p>", SOURCE, re.S)[2:], 1)
-    }
-    for rule, _, body in occurrences:
-        assert text(body) == source_rules[rule]
-    mandatory = re.search(r'<div class="mandatory-rules">(.*?)</div>', page, re.S)[1]
-    assert text(mandatory) == RUBRIC["mandatory"]
-    assert page.index('class="mandatory-rules"') < page.index('class="criterion"')
-    for data in RUBRIC["criteria"].values():
-        for level in data["levels"].values():
-            assert html.escape(level["text"]) in page
+    block = re.search(
+        r'<details class="global-rules" open>(.*?)</details>', page, re.S
+    )[1]
+    assert [text(item) for item in re.findall(r"<li>(.*?)</li>", block, re.S)] == rules
+    assert page.index('class="global-rules"') < page.index('class="criterion"')
+    for criterion in ["B1", "B2", "B3"]:
+        source = next(
+            section for section in sections if section.startswith(criterion + " ")
+        )
+        data = RUBRIC["criteria"][criterion]
+        assert set(data) == {"title", "levels", "na", "notes"}
+        assert set(data["levels"]) == {"4", "3", "2", "1"}
+        assert data["title"] == source.splitlines()[0]
+        # Inline code delimiters are Markdown formatting, not characters in rendered prose.
+        rows = re.findall(r"^\| (4|3|2|1|N/A) \| (.*?) \|$", source, re.M)
+        for level, description in rows:
+            expected = description.replace("`", "")
+            if level == "N/A":
+                assert data["na"] == expected
+                level_id = "na"
+            else:
+                assert data["levels"][level] == expected
+                level_id = level
+            displayed = re.search(
+                rf'id="{criterion}-{level_id}-description">(.*?)</p>', page, re.S
+            )[1]
+            assert text(displayed) == expected
+        expected_notes = [
+            note.replace("`", "") for note in re.findall(r"^- (.+)$", source, re.M)
+        ]
+        assert data["notes"] == expected_notes
+        criterion_block = re.search(
+            rf"<summary>{re.escape(html.escape(data['title']))}</summary>(.*?)</details>",
+            page,
+            re.S,
+        )[1]
+        notes_block = re.search(
+            r'<div class="criterion-notes">(.*?)</div>', criterion_block, re.S
+        )[1]
+        assert [
+            text(item) for item in re.findall(r"<li>(.*?)</li>", notes_block, re.S)
+        ] == expected_notes
+        assert criterion_block.index('class="criterion-notes"') < criterion_block.index(
+            f'name="{criterion}_evidence"'
+        )
+        if criterion != "B1":
+            assert data["na"] == "Luôn phải cho điểm"
+            assert "Luôn phải cho điểm." in source
+            assert '<p class="criterion-na">Luôn phải cho điểm.</p>' in criterion_block
+            assert 'value="NOT_APPLICABLE_BY_RUBRIC"' not in criterion_block
+
+
+def test_short_radio_labels_and_no_legacy_rule_codes():
+    page = render_screen()
+    for number in range(1, 11):
+        assert f"R{number}" not in page
+    assert "data-rule=" not in page
+    assert "rubric-rule" not in page
+    labels = re.findall(r'<label class="choice"[^>]*>(.*?)</label>', page, re.S)
+    assert len(labels) == 13
+    assert [text(label).strip() for label in labels] == [
+        *[f"Mức {level}" for level in [1, 2, 3, 4]],
+        "N/A",
+        *[f"Mức {level}" for level in [1, 2, 3, 4]],
+        *[f"Mức {level}" for level in [1, 2, 3, 4]],
+    ]
+    assert all("level-description" not in label for label in labels)
+    template = (
+        Path(__file__).parents[1] / "app/templates/scoring/score.html"
+    ).read_text(encoding="utf-8")
+    assert "show_rules" not in template
+    assert "scoring/rubric.html" not in template
 
 
 def test_notes_gate_still_hides_rubric():

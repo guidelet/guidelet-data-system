@@ -1,6 +1,6 @@
 # G2a regression fixtures
 
-`rubric_v1_1.html` is the unedited source template from `ad069e6:app/templates/scoring/rubric.html`. It is a test-only historical snapshot; runtime rubric text and mappings have one source in `app/scoring_rubric.json`.
+`rubric_v1_1.html` is the unedited source template from `ad069e6:app/templates/scoring/rubric.html`. It is a test-only historical snapshot; runtime merged rubric text has one source in `app/scoring_rubric.json`, checked against the user-provided `tests/fixtures/barem_v1_1_merged.md`. The historical source is retained here as `rubric_v1_1.html`; no duplicate archive is needed.
 
 `g2a_hau_CAL-A.csv` and `g2a_khoi_CAL-A.csv` are synthetic paired samples (28 submissions, Python and C++, B1 N/A, B2 disagreements). They contain no real calibration data. CSV line endings are LF so source hashes are stable across checkouts.
 
