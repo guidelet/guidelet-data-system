@@ -13,3 +13,4 @@ duckdb==1.5.6
 # VPS production dùng CPU ảo "QEMU Virtual CPU 2.5+" (không có x86-64-v2/SSE4.2).
 # numpy >= 2.4 yêu cầu x86-64-v2 và lỗi khi import. Bỏ ghim khi nhà cung cấp đổi CPU.
 numpy>=1.26,<2.4
+Pygments==2.19.2
