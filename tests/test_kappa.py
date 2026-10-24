@@ -7,14 +7,9 @@ import json
 import numpy as np
 import pytest
 
-from pipelines.calibration.kappa import (
-    COLUMNS,
-    NA_REASON,
-    bootstrap_ci,
-    confusion_matrix,
-    main,
-    weighted_kappa,
-)
+from pipelines.calibration.kappa import main
+from pipelines.calibration.metrics import bootstrap_ci, confusion_matrix, weighted_kappa
+from pipelines.calibration.schemas import COLUMNS, NA_REASON
 
 
 def make_row(number, level=2, language="C"):

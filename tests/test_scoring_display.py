@@ -207,7 +207,8 @@ def test_notes_gate_still_hides_rubric():
 def test_kappa_matches_pre_g2a_report(tmp_path):
     import json
 
-    from pipelines.calibration.kappa import build_report, parse_args
+    from pipelines.calibration.kappa import parse_args
+    from pipelines.calibration.report import build_report
 
     fixture = Path(__file__).parent / "fixtures"
     report = build_report(

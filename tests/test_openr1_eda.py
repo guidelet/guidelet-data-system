@@ -6,7 +6,8 @@ from unittest.mock import patch
 import duckdb
 import pytest
 
-from pipelines.openr1.eda import language_family, main, normalize_title
+from pipelines.openr1.analysis import language_family, normalize_title
+from pipelines.openr1.eda import main
 
 SECRET_SOURCE = "UNIQUE_FAKE_SOURCE_DO_NOT_EXPORT_92017"
 SECRET_GENERATION = "UNIQUE_FAKE_COT_DO_NOT_EXPORT_92017"
@@ -259,7 +260,7 @@ def test_nonempty_output_refused_without_overwrite(inputs, tmp_path):
     marker = output / "keep.txt"
     marker.write_text("unchanged", encoding="utf-8")
 
-    with patch("pipelines.openr1.eda.LOG.error") as log_error:
+    with patch("pipelines.openr1.analysis.LOG.error") as log_error:
         assert main(arguments(inputs, output)) == 1
 
     log_error.assert_called_once()
@@ -273,7 +274,7 @@ def test_nonempty_output_refused_without_overwrite(inputs, tmp_path):
 def test_missing_input_directory(tmp_path):
     missing = tmp_path / "missing"
 
-    with patch("pipelines.openr1.eda.LOG.error") as log_error:
+    with patch("pipelines.openr1.analysis.LOG.error") as log_error:
         assert main(
             arguments(
                 (missing, tmp_path / "problem_list.parquet"),
