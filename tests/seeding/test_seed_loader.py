@@ -2,40 +2,17 @@
 
 from copy import deepcopy
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import select
 
-from app.extensions import db
 from app.models.seed import Concept, ConceptPrerequisite
 from app.models.types import Level
 from app.seeding import seed_loader
 
-SOURCE = Path(__file__).resolve().parents[1] / "seeds"
+SOURCE = Path(__file__).resolve().parents[2] / "seeds"
 
 
-@pytest.fixture
-def seed_session(app, monkeypatch):
-    with db.engine.connect() as connection:
-        transaction = connection.begin()
-        connection.execute(text(
-            "TRUNCATE concept, concept_prerequisite, base_technique, "
-            "criterion, rubric_config, rubric_weight CASCADE"
-        ))
-        session = Session(
-            bind=connection,
-            join_transaction_mode="create_savepoint",
-        )
-        monkeypatch.setattr(
-            seed_loader, "db", SimpleNamespace(session=session)
-        )
-        try:
-            yield session
-        finally:
-            session.close()
-            transaction.rollback()
 
 
 def snapshot(session):

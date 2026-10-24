@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.extensions import db
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_production_ingest_mounts(app):

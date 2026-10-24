@@ -3,7 +3,7 @@ import io
 import json
 
 import pytest
-import test_scoring_web
+import scoring_helpers as test_scoring_web
 
 from app.models.eval import EvalSet
 from app.scoring.export import compact_evidence
@@ -14,8 +14,6 @@ from app.scoring.service import (
 )
 from pipelines.calibration.kappa import main
 from pipelines.calibration.schemas import COLUMNS
-
-web = test_scoring_web.web
 
 
 def export_path(web, rater):

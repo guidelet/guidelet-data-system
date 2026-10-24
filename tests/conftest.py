@@ -57,3 +57,15 @@ def db_session(app):
         yield session
         session.rollback()
         session.remove()
+
+
+
+@pytest.fixture
+def transaction_connection(app):
+    """One external transaction; domain fixtures keep their original savepoints."""
+    with db.engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            yield connection
+        finally:
+            transaction.rollback()

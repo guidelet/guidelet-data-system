@@ -3,9 +3,8 @@
 import re
 
 import pytest
+from scoring_helpers import login, score_form, score_path, token
 from sqlalchemy import select
-from test_scoring_web import login, score_form, score_path, token
-from test_scoring_web import web as web  # noqa: F401
 
 from app.models.label import CriterionScore, EvidenceLine
 from app.models.warehouse import Submission

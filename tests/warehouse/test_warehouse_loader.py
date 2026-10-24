@@ -3,42 +3,17 @@
 import hashlib
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import duckdb
 import pytest
-from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import select
 
-from app.extensions import db
 from app.models.warehouse import Learner, Problem, Submission
 from app.warehouse import loader as warehouse_loader
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.fixture
-def warehouse_cli(app, monkeypatch, tmp_path):
-    with db.engine.connect() as connection:
-        transaction = connection.begin()
-        connection.execute(text(
-            "TRUNCATE problem, learner, submission CASCADE"
-        ))
-        session = Session(
-            bind=connection,
-            join_transaction_mode="create_savepoint",
-        )
-        monkeypatch.setattr(
-            warehouse_loader, "db",
-            SimpleNamespace(session=session, select=select),
-        )
-        monkeypatch.setenv("INGEST_GIT_SHA", "a" * 40)
-        monkeypatch.setenv("STAGING_DIR", str(tmp_path))
-        try:
-            yield app.test_cli_runner(), session, tmp_path
-        finally:
-            session.close()
-            transaction.rollback()
 
 
 def make_staging(

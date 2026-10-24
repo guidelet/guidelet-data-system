@@ -5,20 +5,14 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app.models.calibration import CalibrationRecord
-from app.models.eval import EvalSet, EvalSetMember
+from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.types import (
-    DataTier,
     EvalSetRole,
-    Language,
-    License,
     NaReason,
-    SourcePlatform,
 )
-from app.models.warehouse import Learner, Problem, Submission
 from app.scoring.service import (
     ScoringRejected,
     effective_records,
@@ -29,78 +23,10 @@ from app.scoring.service import (
     submit_set,
     weighted_total,
 )
-from app.seeding.seed_loader import load_seed
 
-SEEDS = Path(__file__).resolve().parents[1] / "seeds"
+SEEDS = Path(__file__).resolve().parents[2] / "seeds"
 
 
-@pytest.fixture
-def scoring_data(db_session):
-    with Session(
-        bind=db_session.connection(),
-        join_transaction_mode="create_savepoint",
-    ) as seed_session:
-        load_seed(seed_session, SEEDS)
-
-    db_session.add_all([
-        Problem(
-            id="scoring-problem",
-            title="Scoring test",
-            statement="<p>Test statement</p>",
-            sourcePlatform=SourcePlatform.DIRECT,
-            sourceId="scoring-problem",
-            license=License.MIT,
-            tier=DataTier.CURATED,
-        ),
-        Learner(
-            id="scoring-learner",
-            source=SourcePlatform.DIRECT,
-            sourceUserId="scoring-learner",
-        ),
-        EvalSet(
-            id="scoring-gold",
-            role=EvalSetRole.GOLD,
-            randomSeed=1,
-            scriptGitSha="test",
-            manifest={},
-        ),
-    ])
-    db_session.flush()
-    db_session.add(EvalSet(
-        id="scoring-cal-a",
-        role=EvalSetRole.CALA,
-        parentSetId="scoring-gold",
-        randomSeed=1,
-        scriptGitSha="test",
-        manifest={},
-    ))
-    identifiers = [f"scoring-sub-{number:02d}" for number in range(12)]
-    db_session.add_all([
-        Submission(
-            id=identifier,
-            learnerId="scoring-learner",
-            problemId="scoring-problem",
-            source=SourcePlatform.DIRECT,
-            sourceSubmissionId=identifier,
-            originalLanguage=Language.PYTHON,
-            code="a = 1\nb = 2\nc = 3\nprint(a + b + c)\n",
-        )
-        for identifier in identifiers
-    ])
-    db_session.flush()
-    db_session.add_all([
-        EvalSetMember(
-            evalSetId="scoring-cal-a",
-            submissionId=identifier,
-            langGroup="PYTHON",
-            statusGroup="AC",
-            codeSizeTercile=1,
-            errorPosition="T1",
-        )
-        for identifier in identifiers
-    ])
-    db_session.flush()
-    return "scoring-cal-a", identifiers
 
 
 def form(**changes):

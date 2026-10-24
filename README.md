@@ -1,1 +1,124 @@
 # guidelet-data-system
+
+Hệ thống dữ liệu Python 3.12, Flask, SQLAlchemy 2, Alembic và PostgreSQL 16.
+
+## Kiểm tra cục bộ
+
+Docker Compose đọc `.env.development` và `.env.local` nếu có. Khởi động DB rồi
+chạy kiểm tra trong image dev:
+
+```sh
+docker compose up -d db
+docker compose run --rm --no-deps app ruff check .
+docker compose run --rm --no-deps app flask db upgrade
+docker compose run --rm --no-deps app flask db check
+docker compose run --rm --no-deps app python -m pytest -q
+```
+
+Khi container app đang chạy, PowerShell có thể dùng `./scripts/dev/verify.ps1`.
+Fixture tích hợp tạo DB test riêng và dùng migration thật, không dùng SQLite.
+Các kiểm tra schema trên DB rỗng phải dùng DB riêng, không reset DB đang chấm.
+
+Các entrypoint pipeline giữ nguyên, hỗ trợ `python -m` và chạy file trực tiếp:
+
+```sh
+python -m pipelines.calibration.kappa --help
+python -m pipelines.codenet.codenet_ingest --help
+python -m pipelines.codenet.accuracy_coverage --help
+python -m pipelines.codenet.rl_snapshot --help
+python -m pipelines.openr1.eda --help
+```
+
+Ingest tar CodeNet cần runtime riêng đã có tại
+`pipelines/codenet/ingest-requirements.lock`; cài vào môi trường chạy ingest bằng
+`python -m pip install -r pipelines/codenet/ingest-requirements.lock`.
+Hai test ingest tar được bỏ qua có ghi lý do nếu môi trường không có PyArrow;
+các test PostgreSQL, snapshot, EDA và calibration vẫn chạy với requirements dev.
+
+## Cấu trúc và quy ước
+
+```text
+web → service → repository → models
+          ↑
+     pipelines (CLI → options dataclass → lõi)
+
+app/
+  common/       complexity, credentials, Unit of Work
+  warehouse/    adapter, mapping, staging, preflight/load, repository/upsert
+  scoring/      routes, service, repository, schemas, export, display, tài nguyên web
+  labeling/     lấy mẫu GOLD/CAL và repository candidate
+  seeding/      nạp seed
+  models/       schema SQLAlchemy hiện có
+  config.py     Settings và kiểm tra biến môi trường lúc tạo app
+pipelines/
+  common/       hashing, atomic JSON, SQL literal
+  calibration/  CLI kappa, input validation, metrics, rendering, report
+  codenet/      CLI và lõi ingest/coverage/snapshot, options dataclass
+  openr1/       CLI EDA và lõi analysis, options dataclass
+tests/          cùng miền với app; thêm calibration, openr1, infrastructure
+```
+
+Route xử lý HTTP/session/CSRF và trả response; SQL nằm trong repository. Service
+giữ quy tắc nghiệp vụ và trả dataclass cho trang. Không import tầng trên từ tầng
+dưới. Pipeline gọi service khi đã có nghiệp vụ tương ứng; DuckDB xử lý Raw/Staging
+ở lõi pipeline, truy vấn Warehouse PostgreSQL đi qua repository.
+
+Session do caller cấp. `UnitOfWork` sở hữu commit/rollback: transaction cho batch,
+savepoint cho thao tác chấm và transaction request cho lưu/nộp. Không tự mở session
+khác bên trong repository. JSON, CSV và spool giữ hợp đồng serialization của từng
+pipeline; không đổi seed ngẫu nhiên, thứ tự dòng hoặc định dạng khi refactor.
+
+`Settings.from_environment()` chụp môi trường một lần mỗi lần gọi factory.
+`SECRET_KEY` là bắt buộc; DB dùng `DATABASE_URL` hoặc bộ
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` với host/port mặc định `db:5432`.
+Lỗi khởi động liệt kê tên biến thiếu. Credentials người chấm không hợp lệ tiếp tục
+chỉ vô hiệu hóa màn chấm, theo hành vi hiện có.
+
+| Pattern | Vị trí | Mục đích |
+|---|---|---|
+| Application Factory + blueprint | `app/__init__.py`, `scoring/routes.py` | Tạo app, đăng ký CLI/route; URL và endpoint ổn định |
+| Adapter | `warehouse/adapters.py` | `SourceAdapter` và `CodeNetAdapter`; mở đường cho nguồn open-r1 đã được lên kế hoạch |
+| Bảng tra verdict | `warehouse/inputs.py`, `seeds/status_map.csv` | Đọc ánh xạ nguồn, không viết nhánh theo verdict |
+| Pipeline các bước | `warehouse/loader.py` | `preflight_step` rồi `load_step`, chung `IngestContext`; kiểm tra toàn bộ trước khi ghi batch |
+| Repository | `scoring/repository.py`, `warehouse/repository.py`, `warehouse/codenet_upsert.py`, `labeling/repository.py` | Truy vấn, khóa và persistence theo nhóm thực thể |
+| Unit of Work | `common/uow.py` | Một nơi quản lý transaction trên session của caller |
+| Service layer | `scoring/service.py`, `scoring/export.py` | Quy tắc chấm, tiến độ, nộp tập, quyền xuất CSV |
+| Strategy | `pipelines/calibration/metrics.py` | `AgreementMetric`, kappa tuyến tính/bậc hai và bootstrap nhận metric |
+| Đối tượng cấu hình | `app/config.py`, `pipelines/*/options.py` | Kiểu dữ liệu rõ ở biên khởi động và CLI/lõi |
+
+### Thêm một nguồn dữ liệu mới
+
+1. Thêm module adapter/mapping của nguồn mới, thực hiện `SourceAdapter`; trả kết quả
+   chuẩn hóa với đầy đủ lỗi nguồn, không sửa dữ liệu thô để làm hợp lệ.
+2. Thêm reader và các bước preflight/load của nguồn trong module mới; dùng session
+   của caller và `UnitOfWork`, giữ kiểm tra identity trong repository. Các quy tắc
+   ID/metadata CodeNet vẫn nằm riêng trong các module CodeNet.
+3. Bổ sung bảng tra `seeds/status_map.csv` khi hợp đồng nguồn đã được duyệt; mở rộng
+   reader trong `warehouse/inputs.py` nhận nguồn, giữ mặc định CodeNet và thông báo
+   hiện có. Dùng bảng tra thay cho chuỗi `if/elif` theo verdict.
+4. Thêm CLI mỏng cho nguồn mới và đăng ký command trong `create_app`; không sửa CLI
+   CodeNet. Options và dữ liệu trao đổi giữa các tầng dùng dataclass/Pydantic.
+5. Thêm test adapter, repository và chạy lại/rollback trong `tests/warehouse/`;
+   đối chiếu đầu ra với dữ liệu nguồn. Tối đa ba file cũ: bảng tra, reader và factory.
+
+### Thêm một chỉ số đồng thuận mới
+
+1. Thêm implementation `AgreementMetric.compute(pairs)` trong module metric mới;
+   định nghĩa rõ dữ liệu đầu vào và trường hợp không xác định.
+2. Truyền instance vào `bootstrap_ci(pairs, seed, metric=...)`; giữ nguyên cách lấy
+   mẫu theo cặp, số vòng và seed nếu dùng cùng hợp đồng bootstrap.
+3. Thêm test công thức, dữ liệu suy biến và tái lập trong `tests/calibration/`.
+4. Thêm orchestration/báo cáo riêng; chỉ thêm lời gọi vào `report.py` hiện có khi
+   thay đổi hợp đồng đầu ra đã được duyệt. Không sửa Strategy kappa hiện tại.
+
+### Bảo toàn hành vi khi refactor
+
+Chạy toàn bộ test trên PostgreSQL 16, upgrade/check trên DB rỗng riêng, lint và
+so sánh `flask routes`, năm `--help`, báo cáo kappa từ `tests/fixtures/g2a_*.csv`.
+Giữ assertion cũ; chỉ cập nhật import và đường dẫn tương ứng với vị trí file mới.
+Fixture chia sẻ đặt trong `conftest.py` đúng miền; transaction connection dùng
+chung ở `tests/conftest.py`. Tài liệu tạm, log và diff đặt trong `_review/` đã ignore.
+
+Push `main` triển khai production. **Không merge các PR G2b trước khi người dùng
+xác nhận đã chấm xong CAL-A.** CI hiện chỉ kích hoạt với PR có base `main`; các PR
+nối tiếp vẫn phải kiểm chứng cục bộ đầy đủ trước khi review theo thứ tự.

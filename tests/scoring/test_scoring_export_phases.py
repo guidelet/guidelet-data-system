@@ -2,13 +2,11 @@ import csv
 import io
 
 import pytest
-import test_scoring_web
+import scoring_helpers as test_scoring_web
 
 from app.models.eval import EvalSet
 from app.models.types import EvalSetRole
 from app.scoring.service import save_score
-
-web = test_scoring_web.web
 
 
 @pytest.mark.parametrize(
