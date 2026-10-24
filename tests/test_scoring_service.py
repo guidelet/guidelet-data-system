@@ -19,7 +19,7 @@ from app.models.types import (
     SourcePlatform,
 )
 from app.models.warehouse import Learner, Problem, Submission
-from app.scoring_service import (
+from app.scoring.service import (
     ScoringRejected,
     effective_records,
     format_identifier,
@@ -29,7 +29,7 @@ from app.scoring_service import (
     submit_set,
     weighted_total,
 )
-from app.seed_loader import load_seed
+from app.seeding.seed_loader import load_seed
 
 SEEDS = Path(__file__).resolve().parents[1] / "seeds"
 

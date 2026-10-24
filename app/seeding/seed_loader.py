@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
-from app.complexity import ComplexityStorageError, parse_complexity
+from app.common.complexity import ComplexityStorageError, parse_complexity
 from app.extensions import db
 from app.models.seed import (
     BaseTechnique,

@@ -1,7 +1,7 @@
 import os
 from urllib.parse import quote_plus
 
-from .scoring_auth import decode_scorer_users
+from .scoring.auth import decode_scorer_users
 
 
 def _database_url() -> str:

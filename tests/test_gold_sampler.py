@@ -8,7 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.extensions import db
-from app.gold_sampler import (
+from app.labeling.gold_sampler import (
     CAL0_SIZE,
     CAL_PURPOSIVE_SIZE,
     GOLD_TARGETS,
@@ -227,7 +227,7 @@ def test_write_sets_persists_and_refuses_rewrite(evalset_session):
 def test_cli_requires_git_sha(app, monkeypatch):
     monkeypatch.delenv("INGEST_GIT_SHA", raising=False)
     runner = CliRunner()
-    from app.gold_sampler import sample_gold_command
+    from app.labeling.gold_sampler import sample_gold_command
 
     with app.app_context():
         result = runner.invoke(sample_gold_command, ["--seed", "1", "--dry-run"])

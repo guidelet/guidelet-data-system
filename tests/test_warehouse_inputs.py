@@ -14,7 +14,7 @@ from app.models.types import (
 )
 from app.models.types import TestCoverage as Coverage
 from app.models.warehouse import Learner, Problem, Submission
-from app.warehouse_inputs import (
+from app.warehouse.inputs import (
     WarehouseInputError,
     read_problem_ids,
     read_status_map,

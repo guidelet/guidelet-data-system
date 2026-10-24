@@ -23,13 +23,13 @@ from app.models.calibration import CalibrationRecord
 from app.models.eval import EvalSet, EvalSetMember
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.warehouse import Problem, Submission
-from app.scoring_display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
-from app.scoring_export import (
+from app.scoring.display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
+from app.scoring.export import (
     ExportForbidden,
     export_scores_csv,
     set_is_submitted,
 )
-from app.scoring_service import (
+from app.scoring.service import (
     RATERS,
     ScoringRejected,
     effective_records,
@@ -38,7 +38,7 @@ from app.scoring_service import (
     submit_set,
 )
 
-scoring = Blueprint("scoring", __name__, url_prefix="/score")
+scoring = Blueprint("scoring", __name__, url_prefix="/score", template_folder="templates")
 
 
 def _csrf_token():

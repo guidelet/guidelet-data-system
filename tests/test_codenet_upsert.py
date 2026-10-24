@@ -7,8 +7,8 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.codenet_mapping import map_submission
-from app.codenet_upsert import upsert_batch
+from app.warehouse.codenet_mapping import map_submission
+from app.warehouse.codenet_upsert import upsert_batch
 from app.extensions import db
 from app.models.types import DataTier, License, SourcePlatform, Verdict
 from app.models.warehouse import Learner, Problem, Submission

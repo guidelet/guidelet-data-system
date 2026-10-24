@@ -6,17 +6,17 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .config import load_config
 from .extensions import db, migrate
-from .gold_sampler import evalset_cli
-from .scoring_auth import scoring_cli
-from .scoring_routes import scoring
-from .seed_loader import seed_cli
-from .warehouse_loader import warehouse_cli
+from .labeling.gold_sampler import evalset_cli
+from .scoring.auth import scoring_cli
+from .scoring.routes import scoring
+from .seeding.seed_loader import seed_cli
+from .warehouse.loader import warehouse_cli
 
 log = logging.getLogger(__name__)
 
 
 def create_app(overrides: dict | None = None) -> Flask:
-    app = Flask(__name__)
+    app = Flask(__name__, static_folder="scoring/static", static_url_path="/static")
     app.config.from_mapping(load_config())
     if overrides:
         app.config.from_mapping(overrides)

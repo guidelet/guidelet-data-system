@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, select
 
-from app.complexity import ComplexityStorageError, parse_complexity
+from app.common.complexity import ComplexityStorageError, parse_complexity
 from app.models.seed import BaseTechnique
 from app.models.types import ComplexityKind
 

@@ -14,13 +14,13 @@ import duckdb
 from flask.cli import with_appcontext
 from sqlalchemy import and_, func, or_
 
-from app.codenet_mapping import LANGUAGES, map_submission
-from app.codenet_staging import CodenetStaging
-from app.codenet_upsert import upsert_batch
+from app.warehouse.codenet_mapping import LANGUAGES, map_submission
+from app.warehouse.codenet_staging import CodenetStaging
+from app.warehouse.codenet_upsert import upsert_batch
 from app.extensions import db
 from app.models.types import Language, License, SourcePlatform, Verdict
 from app.models.warehouse import Learner, Problem, Submission
-from app.warehouse_inputs import (
+from app.warehouse.inputs import (
     WarehouseInputError,
     read_problem_ids,
     read_status_map,

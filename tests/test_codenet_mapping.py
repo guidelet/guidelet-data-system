@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import select
 
-from app.codenet_mapping import map_submission
+from app.warehouse.codenet_mapping import map_submission
 from app.models.types import DataTier, Language, License, SourcePlatform, Verdict
 from app.models.warehouse import Learner, Problem, Submission
 

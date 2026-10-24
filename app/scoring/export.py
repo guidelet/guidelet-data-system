@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.models.eval import EvalSetMember
 from app.models.label import CriterionScore, EvidenceLine
 from app.models.warehouse import Submission
-from app.scoring_service import (
+from app.scoring.service import (
     LOCAL_TIMEZONE,
     effective_records,
     own_records,

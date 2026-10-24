@@ -9,7 +9,7 @@ from test_scoring_web import web as web  # noqa: F401
 
 from app.models.label import CriterionScore, EvidenceLine
 from app.models.warehouse import Submission
-from app.scoring_service import effective_records, save_score
+from app.scoring.service import effective_records, save_score
 
 
 def snapshot(web):

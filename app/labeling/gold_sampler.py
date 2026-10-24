@@ -35,7 +35,7 @@ from app.extensions import db
 from app.models.eval import EvalSet, EvalSetMember
 from app.models.types import EvalSetRole, Language, SourcePlatform, Verdict
 from app.models.warehouse import Submission
-from app.warehouse_inputs import WarehouseInputError, validate_git_sha
+from app.warehouse.inputs import WarehouseInputError, validate_git_sha
 
 LANG_GROUPS = ("C_CPP", "JAVA", "PYTHON")
 STATUS_GROUPS = ("AC", "ERR", "TLE_MLE", "CE")

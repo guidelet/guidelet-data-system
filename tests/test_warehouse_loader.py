@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app import warehouse_loader
+from app.warehouse import loader as warehouse_loader
 from app.extensions import db
 from app.models.warehouse import Learner, Problem, Submission
 
