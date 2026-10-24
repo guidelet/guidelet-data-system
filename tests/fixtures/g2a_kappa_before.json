@@ -1,0 +1,397 @@
+{
+  "parameters": {
+    "sources": [
+      {
+        "path": "g2a_hau_CAL-A.csv",
+        "sha256": "eedf7a18c77c636958c5c0091427a7d41a3a291a597c23628504114b2b6e38bb"
+      },
+      {
+        "path": "g2a_khoi_CAL-A.csv",
+        "sha256": "94b881a120b0ef3987dc1506c80f5b9c45e07a7c7c1749ddccd8ca9f25ad7909"
+      }
+    ],
+    "phase": "CAL-A",
+    "seed": 20261013,
+    "rubricVersion": "v1.1",
+    "measurementNumber": "1",
+    "exclude_requested": [],
+    "excluded_ids": [],
+    "excluded_count": 0,
+    "exclude_not_found": [],
+    "n_before_exclusion": 28,
+    "n_after_exclusion": 28,
+    "bootstrap_iterations": 1000,
+    "decision_threshold": 0.7
+  },
+  "main": {
+    "B1": {
+      "n": 26,
+      "exact_pct": 100.0,
+      "within_one_pct": 100.0,
+      "matrix": [
+        [
+          6,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          7,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          7,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          6
+        ]
+      ],
+      "linear_kappa": 1.0,
+      "quadratic_kappa": 1.0,
+      "undefined_reason": null,
+      "bootstrap": {
+        "iterations": 1000,
+        "valid": 1000,
+        "discarded": 0,
+        "interval": [
+          1.0,
+          1.0
+        ]
+      },
+      "decision": "ĐẠT"
+    },
+    "B2": {
+      "n": 28,
+      "exact_pct": 78.57142857142857,
+      "within_one_pct": 89.28571428571429,
+      "matrix": [
+        [
+          5,
+          0,
+          0,
+          2
+        ],
+        [
+          0,
+          5,
+          2,
+          0
+        ],
+        [
+          0,
+          1,
+          6,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          6
+        ]
+      ],
+      "linear_kappa": 0.6571428571428571,
+      "quadratic_kappa": 0.5714285714285714,
+      "undefined_reason": null,
+      "bootstrap": {
+        "iterations": 1000,
+        "valid": 1000,
+        "discarded": 0,
+        "interval": [
+          0.3546991257147419,
+          0.9047672915319974
+        ]
+      },
+      "decision": "CHƯA ĐẠT"
+    },
+    "B3": {
+      "n": 28,
+      "exact_pct": 100.0,
+      "within_one_pct": 100.0,
+      "matrix": [
+        [
+          7,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          7,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          7,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          7
+        ]
+      ],
+      "linear_kappa": 1.0,
+      "quadratic_kappa": 1.0,
+      "undefined_reason": null,
+      "bootstrap": {
+        "iterations": 1000,
+        "valid": 1000,
+        "discarded": 0,
+        "interval": [
+          1.0,
+          1.0
+        ]
+      },
+      "decision": "ĐẠT"
+    }
+  },
+  "b1_applicability": {
+    "labels": [
+      "N/A",
+      "Có điểm"
+    ],
+    "n": 28,
+    "matrix": [
+      [
+        2,
+        0
+      ],
+      [
+        0,
+        26
+      ]
+    ],
+    "agreement_pct": 100.0,
+    "decision_threshold": null
+  },
+  "languages": [
+    {
+      "language": "CPP",
+      "n_submissions": 4,
+      "criteria": {
+        "B1": {
+          "n": 4,
+          "exact_pct": 100.0,
+          "within_one_pct": 100.0,
+          "matrix": [
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "linear_kappa": null,
+          "kappa_reason": "n < 20: không báo kappa",
+          "warning": false
+        },
+        "B2": {
+          "n": 4,
+          "exact_pct": 75.0,
+          "within_one_pct": 100.0,
+          "matrix": [
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "linear_kappa": null,
+          "kappa_reason": "n < 20: không báo kappa",
+          "warning": false
+        },
+        "B3": {
+          "n": 4,
+          "exact_pct": 100.0,
+          "within_one_pct": 100.0,
+          "matrix": [
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "linear_kappa": null,
+          "kappa_reason": "n < 20: không báo kappa",
+          "warning": false
+        }
+      }
+    },
+    {
+      "language": "PYTHON",
+      "n_submissions": 24,
+      "criteria": {
+        "B1": {
+          "n": 22,
+          "exact_pct": 100.0,
+          "within_one_pct": 100.0,
+          "matrix": [
+            [
+              5,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              6,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              6,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              5
+            ]
+          ],
+          "linear_kappa": 1.0,
+          "kappa_reason": null,
+          "warning": false
+        },
+        "B2": {
+          "n": 24,
+          "exact_pct": 79.16666666666666,
+          "within_one_pct": 87.5,
+          "matrix": [
+            [
+              4,
+              0,
+              0,
+              2
+            ],
+            [
+              0,
+              5,
+              1,
+              0
+            ],
+            [
+              0,
+              1,
+              5,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              5
+            ]
+          ],
+          "linear_kappa": 0.6333333333333333,
+          "kappa_reason": null,
+          "warning": false
+        },
+        "B3": {
+          "n": 24,
+          "exact_pct": 100.0,
+          "within_one_pct": 100.0,
+          "matrix": [
+            [
+              6,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              6,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              6,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              6
+            ]
+          ],
+          "linear_kappa": 1.0,
+          "kappa_reason": null,
+          "warning": false
+        }
+      }
+    }
+  ]
+}

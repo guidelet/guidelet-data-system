@@ -5,6 +5,7 @@ from hmac import compare_digest
 
 from flask import (
     Blueprint,
+    Response,
     abort,
     current_app,
     redirect,
@@ -22,6 +23,7 @@ from app.models.calibration import CalibrationRecord
 from app.models.eval import EvalSet, EvalSetMember
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.warehouse import Problem, Submission
+from app.scoring_display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
 from app.scoring_export import (
     ExportForbidden,
     export_scores_csv,
@@ -30,7 +32,6 @@ from app.scoring_export import (
 from app.scoring_service import (
     RATERS,
     ScoringRejected,
-    code_lines,
     effective_records,
     save_score,
     shuffled_submission_ids,
@@ -353,9 +354,24 @@ def score_submission(eval_set_id, submission_id):
         eval_set=eval_set,
         submission=submission,
         problem=problem,
-        lines=code_lines(submission.code),
+        highlighted=highlighted_code(submission.code, submission.originalLanguage),
+        mixed_indent=mixed_indentation(submission.code),
+        line_numbers=range(1, submission.code.count("\n") + 2),
+        rubric=RUBRIC,
+        highlight_css=FORMATTER.get_style_defs(".source-code"),
         opened=opened,
         values=values,
         submitted=current is not None and current[0].submittedAt is not None,
         error=error,
     ), status
+
+@scoring.get("/<eval_set_id>/<submission_id>/original")
+def original_code(eval_set_id, submission_id):
+    _get_set(eval_set_id)
+    if db.session.get(EvalSetMember, (eval_set_id, submission_id)) is None:
+        abort(404)
+    submission = db.session.get(Submission, submission_id)
+    response = Response(submission.code.encode("utf-8"), content_type="text/plain; charset=utf-8")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
