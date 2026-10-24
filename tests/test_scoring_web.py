@@ -268,7 +268,9 @@ def test_notes_gate_and_saved_score(web):
     assert effective_records(web.session, web.set_id, "hau") == {}
     html = web.client.get(score_path(web)).get_data(as_text=True)
     assert 'name="B1_level"' in html
-    assert "R10:" in html
+    assert "Barem v1.1-merged" in html
+    assert "Cách xét B1" in html
+    assert "R10:" not in html
     assert "Initial private notes" in html
 
     response = web.client.post(score_path(web), data={

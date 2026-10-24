@@ -1,7 +1,0 @@
-{% macro show_rules(ids, position) %}
-{% for id in ids %}<p class="rubric-rule" data-rule="R{{ id }}" data-position="{{ position }}">R{{ id }}: {{ rubric.rules[id] }}</p>{% endfor %}
-{% endmacro %}
-<h2>Barem {{ rubric.version }}</h2>
-<p>{{ rubric.legend }}</p>
-<div class="mandatory-rules">{{ rubric.mandatory }}</div>
-<div class="general-rules"><h3>Quy tắc chung toàn barem</h3>{{ show_rules(rubric.general, 'general') }}</div>

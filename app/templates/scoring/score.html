@@ -1,6 +1,5 @@
 {% extends "scoring/base.html" %}
 {% block content %}
-{% from "scoring/rubric.html" import show_rules with context %}
 <p><a href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id) }}">← {{ eval_set.id }}</a></p>
 <h1>{{ submission.id }}</h1>
 {% if submitted %}
@@ -42,7 +41,12 @@
 </section>
 {% else %}
 <section class="panel">
-    {% include "scoring/rubric.html" %}
+    <h2>Barem {{ rubric.version }}</h2>
+    <p>{{ rubric.legend }}</p>
+    <details class="global-rules" open>
+      <summary>Quy tắc chung</summary>
+      <ol>{% for rule in rubric.global_rules %}<li>{{ rule }}</li>{% endfor %}</ol>
+    </details>
     <h2>Bước 2 — Chấm điểm</h2>
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -55,22 +59,31 @@
       <fieldset>
         <legend>{{ criterion }}</legend>
         {% for level in ['1', '2', '3', '4'] %}
-        <label class="choice">
-          <input type="radio" name="{{ criterion }}_level" value="{{ level }}"
-                 {% if values.get(criterion ~ '_level') == level %}checked{% endif %} required>
-          {{ level }} — {{ rubric.criteria[criterion].levels[level].text }}
-          {{ show_rules(rubric.criteria[criterion].levels[level].rules, criterion ~ ":" ~ level) }}
-        </label>
+        <div class="level-choice">
+          <label class="choice" for="{{ criterion }}-{{ level }}">
+            <input id="{{ criterion }}-{{ level }}" type="radio" aria-describedby="{{ criterion }}-{{ level }}-description"
+                   name="{{ criterion }}_level" value="{{ level }}"
+                   {% if values.get(criterion ~ '_level') == level %}checked{% endif %} required>
+            Mức {{ level }}
+          </label>
+          <p class="level-description" id="{{ criterion }}-{{ level }}-description">{{ rubric.criteria[criterion].levels[level] }}</p>
+        </div>
         {% endfor %}
         {% if criterion == 'B1' %}
-        <label class="choice">
-          <input type="radio" name="B1_level" value="NOT_APPLICABLE_BY_RUBRIC"
-                 {% if values.get('B1_level') == 'NOT_APPLICABLE_BY_RUBRIC' %}checked{% endif %} required>
-          N/A (NOT_APPLICABLE_BY_RUBRIC) — {{ rubric.criteria.B1.na.text }}
-          {{ show_rules(rubric.criteria.B1.na.rules, "B1:na") }}
-        </label>
-        {% endif %}
-        {% if criterion != "B1" %}<p>N/A khi: {{ rubric.criteria[criterion].na.text }}</p>{% endif %}
+        <div class="level-choice">
+          <label class="choice" for="B1-na">
+            <input id="B1-na" type="radio" aria-describedby="B1-na-description"
+                   name="B1_level" value="NOT_APPLICABLE_BY_RUBRIC"
+                   {% if values.get('B1_level') == 'NOT_APPLICABLE_BY_RUBRIC' %}checked{% endif %} required>
+            N/A
+          </label>
+          <p class="level-description" id="B1-na-description">{{ rubric.criteria.B1.na }}</p>
+        </div>
+        {% else %}<p class="criterion-na">{{ rubric.criteria[criterion].na }}.</p>{% endif %}
+        <div class="criterion-notes">
+          <h3>Cách xét {{ criterion }}</h3>
+          <ul>{% for note in rubric.criteria[criterion].notes %}<li>{{ note }}</li>{% endfor %}</ul>
+        </div>
         <label class="field">Dòng bằng chứng · ví dụ: 12,15..18
           <input type="text" name="{{ criterion }}_evidence"
                  value="{{ values.get(criterion ~ '_evidence', '') }}">
@@ -79,7 +92,6 @@
           <textarea name="{{ criterion }}_rationale">{{ values.get(criterion ~ '_rationale', '') }}</textarea>
         </label>
       </fieldset>
-      {% if rubric.criteria[criterion].general %}<div class="general-rules"><h3>Quy tắc chung · {{ criterion }}</h3>{{ show_rules(rubric.criteria[criterion].general, criterion ~ ":general") }}</div>{% endif %}
       </details>
       {% endfor %}
       <p><strong>B4:</strong> NO_TEST_DATA</p>
