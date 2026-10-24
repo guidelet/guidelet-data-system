@@ -1,30 +1,38 @@
 """CodeNet warehouse CLI with preflight validation and batch transactions."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
+from typing import Any, TextIO
 
 import click
 import duckdb
 from flask.cli import with_appcontext
-from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import Session
 
-from app.warehouse.codenet_mapping import LANGUAGES, map_submission
-from app.warehouse.codenet_staging import CodenetStaging
-from app.warehouse.codenet_upsert import upsert_batch
 from app.extensions import db
 from app.models.types import Language, License, SourcePlatform, Verdict
-from app.models.warehouse import Learner, Problem, Submission
+from app.warehouse.adapters import CodeNetAdapter, SourceAdapter
+from app.warehouse.codenet_mapping import LANGUAGES
+from app.warehouse.codenet_upsert import upsert_batch
 from app.warehouse.inputs import (
     WarehouseInputError,
     read_problem_ids,
     read_status_map,
     validate_git_sha,
+)
+from app.warehouse.repository import (
+    identity_conflicts,
+    problem_identities,
+    submission_counts,
 )
 
 RAW_COLUMNS = (
@@ -64,7 +72,7 @@ class IngestOptions:
     dry_run: bool = False
 
 
-def json_default(value):
+def json_default(value: object) -> str:
     if isinstance(value, Enum):
         return value.value
     if isinstance(value, datetime):
@@ -72,7 +80,7 @@ def json_default(value):
     raise TypeError(f"Cannot serialize {type(value).__name__}")
 
 
-def file_sha256(path):
+def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         while chunk := stream.read(1024 * 1024):
@@ -80,7 +88,7 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
-def input_hashes(options):
+def input_hashes(options: IngestOptions) -> dict[str, dict[str, str]]:
     return {
         "status_map.csv": {
             "path": str(options.status_map),
@@ -93,7 +101,7 @@ def input_hashes(options):
     }
 
 
-def save_manifest(path, manifest):
+def save_manifest(path: Path, manifest: dict[str, Any]) -> None:
     temporary = path.with_suffix(".json.tmp")
     with temporary.open("w", encoding="utf-8") as stream:
         json.dump(
@@ -107,7 +115,7 @@ def save_manifest(path, manifest):
     os.replace(temporary, path)
 
 
-def group_counts(record, language, status):
+def group_counts(record: dict[str, Any], language: str, status: str) -> dict[str, Any]:
     for group in record["counts"]:
         if group["language"] == language and group["status"] == status:
             return group
@@ -124,7 +132,7 @@ def group_counts(record, language, status):
     return group
 
 
-def read_problem(connection, session, problem_id):
+def read_problem(connection: duckdb.DuckDBPyConnection, session: Session, problem_id: str) -> tuple[dict[str, Any] | None, str | None]:
     metadata = connection.execute(
         "SELECT * FROM codenet_problem_list WHERE id = ?",
         [problem_id],
@@ -167,20 +175,8 @@ def read_problem(connection, session, problem_id):
     ):
         return None, "nul_in_problem_source"
 
-    with session.begin():
-        existing = session.execute(
-            db.select(
-                Problem.id,
-                Problem.sourcePlatform,
-                Problem.sourceId,
-            ).where(or_(
-                Problem.id == problem["id"],
-                and_(
-                    Problem.sourcePlatform == SourcePlatform.CODENET,
-                    Problem.sourceId == problem_id,
-                ),
-            ))
-        ).all()
+    existing = problem_identities(session, problem, problem_id)
+
     for row in existing:
         if (
             row.id != problem["id"]
@@ -191,92 +187,13 @@ def read_problem(connection, session, problem_id):
     return problem, None
 
 
-def identity_conflicts(session, values):
-    """Check both primary and natural keys before any batch is written."""
-    conflicts = set()
-    if not values:
-        return conflicts
 
-    learners = {
-        row["learnerId"]: row["learnerId"].removeprefix("codenet:")
-        for row in values
-    }
-    submissions = {row["id"]: row for row in values}
-    source_ids = [row["sourceSubmissionId"] for row in values]
-
-    with session.begin():
-        existing_learners = session.execute(
-            db.select(
-                Learner.id,
-                Learner.source,
-                Learner.sourceUserId,
-            ).where(or_(
-                Learner.id.in_(list(learners)),
-                and_(
-                    Learner.source == SourcePlatform.CODENET,
-                    Learner.sourceUserId.in_(list(learners.values())),
-                ),
-            ))
-        ).all()
-        existing_submissions = session.execute(
-            db.select(
-                Submission.id,
-                Submission.source,
-                Submission.sourceSubmissionId,
-                Submission.learnerId,
-                Submission.problemId,
-            ).where(or_(
-                Submission.id.in_(list(submissions)),
-                and_(
-                    Submission.source == SourcePlatform.CODENET,
-                    Submission.sourceSubmissionId.in_(source_ids),
-                ),
-            ))
-        ).all()
-
-    bad_learners = set()
-    for existing in existing_learners:
-        expected_id = "codenet:" + existing.sourceUserId
-        if (
-            existing.source != SourcePlatform.CODENET
-            or existing.id != expected_id
-            or (
-                existing.id in learners
-                and existing.sourceUserId != learners[existing.id]
-            )
-        ):
-            if existing.id in learners:
-                bad_learners.add(existing.id)
-            if expected_id in learners:
-                bad_learners.add(expected_id)
-
-    for row in values:
-        if row["learnerId"] in bad_learners:
-            conflicts.add(row["id"])
-
-    for existing in existing_submissions:
-        candidates = {
-            existing.id,
-            "codenet:" + existing.sourceSubmissionId,
-        }
-        for candidate in candidates.intersection(submissions):
-            expected = submissions[candidate]
-            if (
-                existing.id != expected["id"]
-                or existing.source != expected["source"]
-                or existing.sourceSubmissionId
-                != expected["sourceSubmissionId"]
-                or existing.learnerId != expected["learnerId"]
-                or existing.problemId != expected["problemId"]
-            ):
-                conflicts.add(candidate)
-    return conflicts
 
 
 def prepare_problem(
-    connection, session, reader, problem_id, spool_path,
-    rejected_stream, status_mapping, options,
-):
+    connection: duckdb.DuckDBPyConnection, session: Session, reader: SourceAdapter, problem_id: str, spool_path: Path,
+    rejected_stream: TextIO, status_mapping: dict[str, Verdict], options: IngestOptions,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     record = {
         "problem_id": problem_id,
         "status": "preflight",
@@ -309,7 +226,7 @@ def prepare_problem(
             mapped = []
             for row in batch:
                 try:
-                    result = map_submission(row, status_mapping)
+                    result = reader.normalize(row)
                     reasons = list(result.reasons)
                     values = result.values
                     failures = result.cast_failures
@@ -411,7 +328,7 @@ def prepare_problem(
     return problem, record
 
 
-def decode_submission(values):
+def decode_submission(values: dict[str, Any]) -> dict[str, Any]:
     values["source"] = SourcePlatform(values["source"])
     values["originalLanguage"] = Language(values["originalLanguage"])
     values["sourceStatusNorm"] = Verdict(values["sourceStatusNorm"])
@@ -423,8 +340,8 @@ def decode_submission(values):
 
 
 def load_spool(
-    session, problem, record, spool_path, options, checkpoint,
-):
+    session: Session, problem: dict[str, Any], record: dict[str, Any], spool_path: Path, options: IngestOptions, checkpoint: Callable[[], None],
+) -> None:
     def write_batch(batch):
         upsert_batch(session, problem, batch)
         for values in batch:
@@ -447,22 +364,8 @@ def load_spool(
         write_batch(batch)
 
 
-def reconcile(session, record, dry_run):
-    with session.begin():
-        rows = session.execute(
-            db.select(
-                Submission.originalLanguage,
-                Submission.sourceStatus,
-                func.count().label("row_count"),
-            ).where(
-                Submission.source == SourcePlatform.CODENET,
-                Submission.problemId
-                == "codenet-" + record["problem_id"],
-            ).group_by(
-                Submission.originalLanguage,
-                Submission.sourceStatus,
-            )
-        ).all()
+def reconcile(session: Session, record: dict[str, Any], dry_run: bool) -> None:
+    rows = submission_counts(session, record)
 
     for row in rows:
         group_counts(
@@ -497,7 +400,112 @@ def reconcile(session, record, dry_run):
         )
 
 
-def run_ingest(session, options):
+
+
+@dataclass
+class IngestContext:
+    session: Session
+    options: IngestOptions
+    connection: duckdb.DuckDBPyConnection
+    reader: SourceAdapter
+    manifest: dict[str, Any]
+    manifest_path: Path
+    problem_ids: list[str]
+    hashes: dict[str, Any]
+    temporary: Path
+    rejected_stream: TextIO
+    status_mapping: dict[str, Verdict]
+    prepared: list[tuple[dict[str, Any] | None, dict[str, Any], Path]] = field(default_factory=list)
+
+
+def preflight_step(context: IngestContext) -> None:
+    session, options = context.session, context.options
+    connection, reader = context.connection, context.reader
+    manifest, manifest_path = context.manifest, context.manifest_path
+    problem_ids, hashes = context.problem_ids, context.hashes
+    temporary, rejected_stream = context.temporary, context.rejected_stream
+    status_mapping = context.status_mapping
+    prepared = context.prepared
+    selected_count = connection.execute(
+        """
+        SELECT count(*)
+        FROM codenet_submissions
+        WHERE problem_id IN (SELECT unnest(?))
+            AND language IN ('C', 'C++', 'Java', 'Python')
+        """,
+        [problem_ids],
+    ).fetchone()[0]
+    manifest["selected_source_rows"] = selected_count
+    if selected_count > MAX_SUBMISSIONS:
+        raise WarehouseInputError(
+            f"D1.14: {selected_count} submissions exceed "
+            f"{MAX_SUBMISSIONS}; reduce the problem selection"
+        )
+
+    prepared = context.prepared
+    prepared.clear()
+    for index, problem_id in enumerate(problem_ids):
+        spool_path = Path(temporary) / f"problem_{index}.jsonl"
+        problem, record = prepare_problem(
+            connection,
+            session,
+            reader,
+            problem_id,
+            spool_path,
+            rejected_stream,
+            status_mapping,
+            options,
+        )
+        manifest["problems"].append(record)
+        prepared.append((problem, record, spool_path))
+        rejected_stream.flush()
+        save_manifest(manifest_path, manifest)
+
+    code_bytes = sum(
+        record["code_bytes"]
+        for record in manifest["problems"]
+    )
+    manifest["eligible_code_bytes"] = code_bytes
+    if code_bytes > MAX_CODE_BYTES:
+        raise WarehouseInputError(
+            f"D1.14: {code_bytes} code bytes exceed "
+            f"{MAX_CODE_BYTES}; reduce the problem selection"
+        )
+    if input_hashes(options) != hashes:
+        raise WarehouseInputError(
+            "Input CSV changed during preflight; no data loaded"
+        )
+
+
+
+def load_step(context: IngestContext) -> None:
+    session, options = context.session, context.options
+    manifest, manifest_path = context.manifest, context.manifest_path
+    prepared = context.prepared
+    for problem, record, spool_path in prepared:
+        if record["status"] == "ready":
+            if options.dry_run:
+                record["status"] = "dry_run"
+            else:
+                record["status"] = "loading"
+                load_spool(
+                    session,
+                    problem,
+                    record,
+                    spool_path,
+                    options,
+                    lambda: save_manifest(
+                        manifest_path, manifest
+                    ),
+                )
+                record["status"] = "loaded"
+
+        reconcile(session, record, options.dry_run)
+        save_manifest(manifest_path, manifest)
+
+
+
+def run_ingest(session: Session, options: IngestOptions) -> dict[str, Any]:
     validate_git_sha(options.git_sha)
     problem_ids = read_problem_ids(options.problems)
     status_mapping = read_status_map(options.status_map)
@@ -560,7 +568,7 @@ def run_ingest(session, options):
         ):
             connection.execute("SET TimeZone = 'UTC'")
             staging = options.staging_dir / "codenet"
-            reader = CodenetStaging(connection, staging)
+            reader = CodeNetAdapter(connection, staging, status_mapping)
             connection.read_parquet(
                 str(staging / "problem_list.parquet")
             ).create_view("codenet_problem_list")
@@ -568,75 +576,12 @@ def run_ingest(session, options):
                 str(staging / "descriptions.parquet")
             ).create_view("codenet_descriptions")
 
-            selected_count = connection.execute(
-                """
-                SELECT count(*)
-                FROM codenet_submissions
-                WHERE problem_id IN (SELECT unnest(?))
-                    AND language IN ('C', 'C++', 'Java', 'Python')
-                """,
-                [problem_ids],
-            ).fetchone()[0]
-            manifest["selected_source_rows"] = selected_count
-            if selected_count > MAX_SUBMISSIONS:
-                raise WarehouseInputError(
-                    f"D1.14: {selected_count} submissions exceed "
-                    f"{MAX_SUBMISSIONS}; reduce the problem selection"
-                )
-
-            prepared = []
-            for index, problem_id in enumerate(problem_ids):
-                spool_path = Path(temporary) / f"problem_{index}.jsonl"
-                problem, record = prepare_problem(
-                    connection,
-                    session,
-                    reader,
-                    problem_id,
-                    spool_path,
-                    rejected_stream,
-                    status_mapping,
-                    options,
-                )
-                manifest["problems"].append(record)
-                prepared.append((problem, record, spool_path))
-                rejected_stream.flush()
-                save_manifest(manifest_path, manifest)
-
-            code_bytes = sum(
-                record["code_bytes"]
-                for record in manifest["problems"]
+            context = IngestContext(
+                session, options, connection, reader, manifest, manifest_path,
+                problem_ids, hashes, Path(temporary), rejected_stream, status_mapping,
             )
-            manifest["eligible_code_bytes"] = code_bytes
-            if code_bytes > MAX_CODE_BYTES:
-                raise WarehouseInputError(
-                    f"D1.14: {code_bytes} code bytes exceed "
-                    f"{MAX_CODE_BYTES}; reduce the problem selection"
-                )
-            if input_hashes(options) != hashes:
-                raise WarehouseInputError(
-                    "Input CSV changed during preflight; no data loaded"
-                )
-
-            for problem, record, spool_path in prepared:
-                if record["status"] == "ready":
-                    if options.dry_run:
-                        record["status"] = "dry_run"
-                    else:
-                        record["status"] = "loading"
-                        load_spool(
-                            session,
-                            problem,
-                            record,
-                            spool_path,
-                            options,
-                            lambda: save_manifest(
-                                manifest_path, manifest
-                            ),
-                        )
-                        record["status"] = "loaded"
-
-                reconcile(session, record, options.dry_run)
-                save_manifest(manifest_path, manifest)
+            for step in (preflight_step, load_step):
+                step(context)
 
             blocked = any(
                 record["status"] == "blocked"
@@ -665,7 +610,7 @@ def run_ingest(session, options):
 
 
 @click.group("warehouse")
-def warehouse_cli():
+def warehouse_cli() -> None:
     """Load authoritative warehouse sources."""
 
 
@@ -711,9 +656,9 @@ def warehouse_cli():
 @click.option("--dry-run", is_flag=True)
 @with_appcontext
 def load_codenet(
-    problems, status_map, staging_dir, manifests_dir, spill_dir,
-    memory_limit, threads, batch_size, dry_run,
-):
+    problems: Path, status_map: Path, staging_dir: Path | None, manifests_dir: Path, spill_dir: Path,
+    memory_limit: str, threads: int, batch_size: int, dry_run: bool,
+) -> None:
     """Preflight complete problems, then upsert and reconcile."""
     try:
         git_sha = validate_git_sha(os.environ.get("INGEST_GIT_SHA"))

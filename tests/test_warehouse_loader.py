@@ -10,9 +10,9 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.warehouse import loader as warehouse_loader
 from app.extensions import db
 from app.models.warehouse import Learner, Problem, Submission
+from app.warehouse import loader as warehouse_loader
 
 ROOT = Path(__file__).resolve().parents[1]
 

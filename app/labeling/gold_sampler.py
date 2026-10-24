@@ -26,15 +26,17 @@ import os
 import random
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from typing import Any
 
 import click
 from flask.cli import with_appcontext
-from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
+from app.common.uow import UnitOfWork
 from app.extensions import db
+from app.labeling.repository import candidate_rows, existing_sets
 from app.models.eval import EvalSet, EvalSetMember
-from app.models.types import EvalSetRole, Language, SourcePlatform, Verdict
-from app.models.warehouse import Submission
+from app.models.types import EvalSetRole, Language, Verdict
 from app.warehouse.inputs import WarehouseInputError, validate_git_sha
 
 LANG_GROUPS = ("C_CPP", "JAVA", "PYTHON")
@@ -140,7 +142,7 @@ def largest_remainder(total: int, weights: dict, order: list) -> dict:
     return floors
 
 
-def sample_gold(candidates: list[Candidate], rng: random.Random, targets: dict):
+def sample_gold(candidates: list[Candidate], rng: random.Random, targets: dict) -> tuple[list[Candidate], set[tuple[str, str]], dict[str, dict[str, int | bool]]]:
     by_cell = defaultdict(list)
     for candidate in candidates:
         by_cell[candidate.cell].append(candidate)
@@ -168,7 +170,7 @@ def sample_gold(candidates: list[Candidate], rng: random.Random, targets: dict):
     return members, sparse_cells, cells
 
 
-def sample_stratified(pool: list[Candidate], size: int, rng: random.Random):
+def sample_stratified(pool: list[Candidate], size: int, rng: random.Random) -> list[Candidate]:
     by_cell = defaultdict(list)
     for candidate in pool:
         by_cell[candidate.cell].append(candidate)
@@ -184,7 +186,7 @@ def sample_stratified(pool: list[Candidate], size: int, rng: random.Random):
     return sorted(chosen, key=lambda item: item.submission_id)
 
 
-def sample_purposive(pool: list[Candidate], size: int, rng: random.Random):
+def sample_purposive(pool: list[Candidate], size: int, rng: random.Random) -> tuple[list[Candidate], list[str]]:
     """Cover each language x status x tercile cell once, then fill round-robin."""
     by_cell3 = defaultdict(list)
     for candidate in pool:
@@ -236,7 +238,7 @@ def distribution(members: list[Candidate]) -> dict:
     }
 
 
-def check_relations(gold: list[Candidate], subsets: dict[str, list[Candidate]]):
+def check_relations(gold: list[Candidate], subsets: dict[str, list[Candidate]]) -> None:
     gold_ids = {m.submission_id for m in gold}
     if len(gold_ids) != len(gold):
         raise SamplingError("GOLD contains a duplicate submission")
@@ -259,13 +261,13 @@ def check_relations(gold: list[Candidate], subsets: dict[str, list[Candidate]]):
 
 @dataclass(frozen=True)
 class SampleResult:
-    gold: list
-    cal0: list
-    cala: list
-    calb: list
-    gold_cells: dict
-    sparse_cells: list
-    uncovered: dict
+    gold: list[Candidate]
+    cal0: list[Candidate]
+    cala: list[Candidate]
+    calb: list[Candidate]
+    gold_cells: dict[str, dict[str, int | bool]]
+    sparse_cells: list[str]
+    uncovered: dict[str, list[str]]
 
 
 def draw_sets(candidates: list[Candidate], seed: int) -> SampleResult:
@@ -299,39 +301,9 @@ def draw_sets(candidates: list[Candidate], seed: int) -> SampleResult:
 # --------------------------------------------------------------------------
 
 
-def load_candidates(session, problem_ids: list[str] | None):
+def load_candidates(session: Session, problem_ids: list[str] | None) -> tuple[list[Candidate], dict[str, Any]]:
     """Build candidates and the context needed to recompute them."""
-    chain = (
-        select(
-            Submission.learnerId,
-            Submission.problemId,
-            func.max(Submission.attemptNumber).label("chain_length"),
-        )
-        .where(Submission.source == SourcePlatform.CODENET)
-        .group_by(Submission.learnerId, Submission.problemId)
-        .subquery()
-    )
-    query = (
-        select(
-            Submission.id,
-            Submission.problemId,
-            Submission.originalLanguage,
-            Submission.sourceStatusNorm,
-            Submission.codeSizeBytes,
-            Submission.attemptNumber,
-            chain.c.chain_length,
-        )
-        .join(
-            chain,
-            (chain.c.learnerId == Submission.learnerId)
-            & (chain.c.problemId == Submission.problemId),
-        )
-        .where(Submission.source == SourcePlatform.CODENET)
-    )
-    if problem_ids is not None:
-        query = query.where(Submission.problemId.in_(problem_ids))
-
-    rows = session.execute(query).all()
+    rows = candidate_rows(session, problem_ids)
     excluded = Counter()
     eligible = []
     for row in rows:
@@ -386,7 +358,7 @@ SET_IDS = {
 }
 
 
-def build_manifest(result, context, seed, git_sha, problem_ids, role):
+def build_manifest(result: SampleResult, context: dict[str, Any], seed: int, git_sha: str, problem_ids: list[str] | None, role: str) -> dict[str, Any]:
     base = {
         "rules": {
             "source": "D1 muc 4; D1.4; Chon-de-nhanh-2 muc 4.1; Dac-ta-migration-dot-1 muc 3.3",
@@ -422,9 +394,9 @@ def build_manifest(result, context, seed, git_sha, problem_ids, role):
     return base
 
 
-def write_sets(session, result, context, seed, git_sha, problem_ids, version):
+def write_sets(session: Session, result: SampleResult, context: dict[str, Any], seed: int, git_sha: str, problem_ids: list[str] | None, version: int) -> dict[str, str]:
     ids = {role: template.format(v=version) for role, template in SET_IDS.items()}
-    existing = session.scalars(select(EvalSet.id).where(EvalSet.id.in_(ids.values()))).all()
+    existing = existing_sets(session, list(ids.values()))
     if existing:
         raise SamplingError(
             f"EvalSet already exists: {sorted(existing)}. Sets are immutable; use a new --version"
@@ -466,7 +438,7 @@ def write_sets(session, result, context, seed, git_sha, problem_ids, version):
     return ids
 
 
-def report_lines(result, context) -> list[str]:
+def report_lines(result: SampleResult, context: dict[str, Any]) -> list[str]:
     lines = [
         f"POPULATION: warehouse={context['warehouse_rows']} eligible={context['eligible_rows']} "
         f"excluded={json.dumps(context['excluded'])}",
@@ -491,7 +463,7 @@ def report_lines(result, context) -> list[str]:
 
 
 @click.group("evalset")
-def evalset_cli():
+def evalset_cli() -> None:
     """Evaluation sets (GOLD, CAL-*)."""
 
 
@@ -506,7 +478,7 @@ def evalset_cli():
 )
 @click.option("--dry-run", is_flag=True, help="Print the report without writing.")
 @with_appcontext
-def sample_gold_command(seed, version, problems, dry_run):
+def sample_gold_command(seed: int, version: int, problems: tuple[str, ...], dry_run: bool) -> None:
     try:
         git_sha = validate_git_sha(os.environ.get("INGEST_GIT_SHA"))
     except WarehouseInputError as error:
@@ -531,10 +503,9 @@ def sample_gold_command(seed, version, problems, dry_run):
         click.echo("EVALSET DRY-RUN PASS: nothing written")
         return
     try:
-        ids = write_sets(session, result, context, seed, git_sha, listed, version)
-        session.commit()
+        with UnitOfWork(session, mode="request"):
+            ids = write_sets(session, result, context, seed, git_sha, listed, version)
     except SamplingError as error:
-        session.rollback()
         raise click.ClickException(str(error)) from error
     click.echo(f"EVALSET WRITE PASS: {json.dumps(ids)}")
 

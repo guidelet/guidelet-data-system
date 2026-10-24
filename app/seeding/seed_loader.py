@@ -1,5 +1,7 @@
 """Load the authoritative Seed sources in one PostgreSQL transaction."""
 
+from __future__ import annotations
+
 import csv
 import re
 import unicodedata
@@ -12,6 +14,7 @@ from flask.cli import with_appcontext
 from openpyxl import load_workbook
 from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 
 from app.common.complexity import ComplexityStorageError, parse_complexity
 from app.extensions import db
@@ -79,7 +82,7 @@ def _csv(path):
         return list(csv.DictReader(source))
 
 
-def read_sources(directory):
+def read_sources(directory: Path) -> tuple[dict, list]:
     data = {model: [] for model in MODELS}
     edges = set()
     violations = []
@@ -202,7 +205,7 @@ def read_sources(directory):
     return data, edges
 
 
-def graph_violations(levels, edges):
+def graph_violations(levels: dict, edges: list) -> list[str]:
     violations = []
     graph = {identifier: set() for identifier in levels}
     for concept, prerequisite in sorted(edges):
@@ -260,7 +263,7 @@ def _emit_distribution(records):
                 )
 
 
-def load_seed(session, directory, *, dry_run=False):
+def load_seed(session: Session, directory: Path, *, dry_run: bool=False) -> None:
     with session.begin():
         data, desired_edges = read_sources(directory)
 
@@ -339,7 +342,7 @@ def load_seed(session, directory, *, dry_run=False):
 
 
 @click.group("seed")
-def seed_cli():
+def seed_cli() -> None:
     """Manage the Seed layer."""
 
 
@@ -350,7 +353,7 @@ def seed_cli():
     help="Validate and print changes without writing.",
 )
 @with_appcontext
-def load_command(dry_run):
+def load_command(dry_run: bool) -> None:
     try:
         load_seed(
             db.session,

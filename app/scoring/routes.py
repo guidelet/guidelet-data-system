@@ -1,3 +1,6 @@
+
+from __future__ import annotations
+
 import io
 import json
 import secrets
@@ -15,14 +18,10 @@ from flask import (
     session,
     url_for,
 )
-from sqlalchemy import func, select
+from flask.typing import ResponseReturnValue
 from werkzeug.security import check_password_hash
 
 from app.extensions import db
-from app.models.calibration import CalibrationRecord
-from app.models.eval import EvalSet, EvalSetMember
-from app.models.label import CriterionScore, EvidenceLine, QualityScore
-from app.models.warehouse import Problem, Submission
 from app.scoring.display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
 from app.scoring.export import (
     ExportForbidden,
@@ -31,11 +30,18 @@ from app.scoring.export import (
 )
 from app.scoring.service import (
     RATERS,
+    ScoringNotFound,
     ScoringRejected,
+    commit_score,
+    commit_submission,
     effective_records,
-    save_score,
+    find_set,
+    previous_experience,
+    saved_form,
+    score_subject,
+    set_summaries,
     shuffled_submission_ids,
-    submit_set,
+    submission_summaries,
 )
 
 scoring = Blueprint("scoring", __name__, url_prefix="/score", template_folder="templates")
@@ -48,7 +54,7 @@ def _csrf_token():
 
 
 @scoring.context_processor
-def scoring_context():
+def scoring_context() -> dict[str, object]:
     return {
         "csrf_token": _csrf_token,
         "current_rater": session.get("scoring_rater"),
@@ -56,7 +62,7 @@ def scoring_context():
 
 
 @scoring.before_request
-def protect_scoring():
+def protect_scoring() -> ResponseReturnValue:
     users = current_app.config.get("SCORER_USERS", {})
     if not isinstance(users, dict) or set(users) != RATERS:
         return (
@@ -81,7 +87,7 @@ def protect_scoring():
 
 
 @scoring.route("/login", methods=["GET", "POST"])
-def login():
+def login() -> ResponseReturnValue:
     error = None
     if request.method == "POST":
         name = request.form.get("username", "")
@@ -104,65 +110,29 @@ def login():
 
 
 @scoring.post("/logout")
-def logout():
+def logout() -> ResponseReturnValue:
     session.clear()
     return redirect(url_for("scoring.login"))
 
 
 def _get_set(eval_set_id):
-    eval_set = db.session.get(EvalSet, eval_set_id)
-    if eval_set is None:
+    try:
+        return find_set(db.session, eval_set_id)
+    except ScoringNotFound:
         abort(404)
-    return eval_set
 
 
 @scoring.get("/")
-def index():
+def index() -> ResponseReturnValue:
     rater = session["scoring_rater"]
-    rows = []
-    for eval_set in db.session.scalars(
-        select(EvalSet).order_by(EvalSet.id)
-    ):
-        count = db.session.scalar(
-            select(func.count())
-            .select_from(EvalSetMember)
-            .where(EvalSetMember.evalSetId == eval_set.id)
-        )
-        own = effective_records(db.session, eval_set.id, rater)
-        submitted = (
-            count > 0
-            and len(own) == count
-            and all(record.submittedAt is not None for record, _ in own.values())
-        )
-        rows.append({
-            "eval_set": eval_set,
-            "count": count,
-            "completed": len(own),
-            "submitted": submitted,
-        })
+    rows = set_summaries(db.session, rater)
     return render_template("scoring/index.html", rows=rows)
 
 
 def _set_detail_page(eval_set, *, error=None, status=200):
     eval_set_id = eval_set.id
     rater = session["scoring_rater"]
-    identifiers = shuffled_submission_ids(db.session, eval_set_id, rater)
-    own = effective_records(db.session, eval_set_id, rater)
-    submissions = {
-        submission.id: submission
-        for submission in db.session.scalars(
-            select(Submission).where(Submission.id.in_(identifiers))
-        )
-    }
-    rows = []
-    for number, identifier in enumerate(identifiers, 1):
-        current = own.get(identifier)
-        rows.append({
-            "number": number,
-            "submission": submissions[identifier],
-            "completed": current is not None,
-            "submitted": current is not None and current[0].submittedAt is not None,
-        })
+    rows = submission_summaries(db.session, eval_set_id, rater)
     return render_template(
         "scoring/set_detail.html",
         eval_set=eval_set,
@@ -174,18 +144,16 @@ def _set_detail_page(eval_set, *, error=None, status=200):
 
 
 @scoring.get("/<eval_set_id>/")
-def set_detail(eval_set_id):
+def set_detail(eval_set_id: str) -> ResponseReturnValue:
     return _set_detail_page(_get_set(eval_set_id))
 
 
 @scoring.post("/<eval_set_id>/submit")
-def submit(eval_set_id):
+def submit(eval_set_id: str) -> ResponseReturnValue:
     _get_set(eval_set_id)
     try:
-        submit_set(db.session, eval_set_id, session["scoring_rater"])
-        db.session.commit()
+        commit_submission(db.session, eval_set_id, session["scoring_rater"])
     except ScoringRejected as rejected:
-        db.session.rollback()
         return _set_detail_page(
             _get_set(eval_set_id),
             error=str(rejected),
@@ -197,7 +165,7 @@ def submit(eval_set_id):
 
 
 @scoring.get("/<eval_set_id>/export/<rater_id>.csv")
-def export(eval_set_id, rater_id):
+def export(eval_set_id: str, rater_id: str) -> ResponseReturnValue:
     _get_set(eval_set_id)
     if rater_id not in RATERS:
         abort(404)
@@ -223,68 +191,21 @@ def _draft_key(eval_set_id, submission_id):
     return json.dumps([eval_set_id, submission_id], ensure_ascii=True)
 
 
-def _previous_experience(rater):
-    return db.session.scalar(
-        select(CalibrationRecord.raterExperience)
-        .join(
-            QualityScore,
-            CalibrationRecord.qualityScoreId == QualityScore.id,
-        )
-        .where(
-            QualityScore.scorerId == rater,
-            CalibrationRecord.raterExperience.is_not(None),
-        )
-        .order_by(QualityScore.scoredAt.desc(), CalibrationRecord.id.desc())
-        .limit(1)
-    ) or ""
 
 
-def _saved_form(current):
-    if current is None:
-        return {}
-    record, quality = current
-    result = {
-        "freeNotes": record.freeNotes or "",
-        "questionsAsked": record.questionsAsked or "",
-        "uncoveredNotes": record.uncoveredNotes or "",
-        "raterExperience": record.raterExperience or "",
-    }
-    for criterion in db.session.scalars(
-        select(CriterionScore).where(
-            CriterionScore.qualityScoreId == quality.id
-        )
-    ):
-        if criterion.criterionId == "B4":
-            continue
-        name = criterion.criterionId
-        result[f"{name}_level"] = (
-            str(criterion.score)
-            if criterion.score is not None
-            else criterion.naReason.value
-        )
-        result[f"{name}_rationale"] = criterion.rationale or ""
-        lines = db.session.scalars(
-            select(EvidenceLine.lineNumber)
-            .where(
-                EvidenceLine.qualityScoreId == quality.id,
-                EvidenceLine.criterionId == name,
-            )
-            .order_by(EvidenceLine.lineNumber)
-        ).all()
-        result[f"{name}_evidence"] = ",".join(str(line) for line in lines)
-    return result
 
 
 @scoring.route(
     "/<eval_set_id>/<submission_id>",
     methods=["GET", "POST"],
 )
-def score_submission(eval_set_id, submission_id):
+def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValue:
     eval_set = _get_set(eval_set_id)
-    if db.session.get(EvalSetMember, (eval_set_id, submission_id)) is None:
+    try:
+        subject = score_subject(db.session, eval_set_id, submission_id)
+    except ScoringNotFound:
         abort(404)
-    submission = db.session.get(Submission, submission_id)
-    problem = db.session.get(Problem, submission.problemId)
+    submission, problem = subject.submission, subject.problem
     rater = session["scoring_rater"]
     current = effective_records(
         db.session, eval_set_id, rater
@@ -292,10 +213,10 @@ def score_submission(eval_set_id, submission_id):
     key = _draft_key(eval_set_id, submission_id)
     drafts = session.get("scoring_drafts", {})
     opened = current is not None or key in drafts
-    values = _saved_form(current)
+    values = saved_form(db.session, current)
     if current is None:
         values["freeNotes"] = drafts.get(key, "")
-        values["raterExperience"] = _previous_experience(rater)
+        values["raterExperience"] = previous_experience(db.session, rater)
     error = None
     status = 200
 
@@ -317,16 +238,14 @@ def score_submission(eval_set_id, submission_id):
 
         values = request.form.to_dict()
         try:
-            save_score(
+            commit_score(
                 db.session,
                 eval_set_id,
                 submission_id,
                 rater,
                 values,
             )
-            db.session.commit()
         except ScoringRejected as rejected:
-            db.session.rollback()
             error = str(rejected)
             status = 400
         else:
@@ -366,11 +285,12 @@ def score_submission(eval_set_id, submission_id):
     ), status
 
 @scoring.get("/<eval_set_id>/<submission_id>/original")
-def original_code(eval_set_id, submission_id):
+def original_code(eval_set_id: str, submission_id: str) -> ResponseReturnValue:
     _get_set(eval_set_id)
-    if db.session.get(EvalSetMember, (eval_set_id, submission_id)) is None:
+    try:
+        submission = score_subject(db.session, eval_set_id, submission_id).submission
+    except ScoringNotFound:
         abort(404)
-    submission = db.session.get(Submission, submission_id)
     response = Response(submission.code.encode("utf-8"), content_type="text/plain; charset=utf-8")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Cache-Control"] = "no-store"
