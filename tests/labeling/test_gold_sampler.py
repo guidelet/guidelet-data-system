@@ -4,8 +4,7 @@ import random
 
 import pytest
 from click.testing import CliRunner
-from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from app.extensions import db
 from app.labeling.gold_sampler import (
@@ -144,17 +143,6 @@ def test_check_relations_rejects_overlap_and_non_subset():
 # ------------------------------------------------------------ PostgreSQL
 
 
-@pytest.fixture
-def evalset_session(app):
-    with db.engine.connect() as connection:
-        transaction = connection.begin()
-        connection.execute(text("TRUNCATE eval_set, problem, learner, submission CASCADE"))
-        session = Session(bind=connection, join_transaction_mode="create_savepoint")
-        try:
-            yield session
-        finally:
-            session.close()
-            transaction.rollback()
 
 
 LANG_OF = {"C_CPP": Language.CPP, "JAVA": Language.JAVA, "PYTHON": Language.PYTHON}

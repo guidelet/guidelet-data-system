@@ -1,166 +1,29 @@
 from pathlib import Path
-from types import SimpleNamespace
-from uuid import uuid4
 
 import pytest
+from scoring_helpers import login, open_rubric, score_form, score_path, token
 from sqlalchemy import select
-from sqlalchemy.orm import Session
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 
 from app.common.credentials import decode_scorer_users, encode_scorer_users
 from app.config import load_config
-from app.extensions import db
 from app.models.calibration import CalibrationRecord
-from app.models.eval import EvalSet, EvalSetMember
 from app.models.label import CriterionScore
-from app.models.types import (
-    DataTier,
-    EvalSetRole,
-    Language,
-    License,
-    SourcePlatform,
-)
-from app.models.warehouse import Learner, Problem, Submission
-from app.scoring import routes as scoring_routes
 from app.scoring.service import effective_records, save_score, submit_set
-from app.seeding.seed_loader import load_seed
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture
-def web(app, monkeypatch):
-    users = {
-        name: generate_password_hash(
-            f"test-{name}", method="pbkdf2:sha256:1000"
-        )
-        for name in ("hau", "khoi")
-    }
-    monkeypatch.setitem(app.config, "SCORER_USERS", users)
-
-    with db.engine.connect() as connection:
-        transaction = connection.begin()
-        session = Session(
-            bind=connection,
-            join_transaction_mode="create_savepoint",
-        )
-        monkeypatch.setattr(
-            scoring_routes, "db", SimpleNamespace(session=session)
-        )
-        try:
-            load_seed(session, ROOT / "seeds")
-            prefix = f"web-{uuid4().hex}"
-            problem_id = f"{prefix}-problem"
-            learner_id = f"{prefix}-learner"
-            gold_id = f"{prefix}-gold"
-            set_id = f"{prefix}-cal"
-            identifiers = [f"{prefix}-sub-{number}" for number in range(2)]
-            with session.begin():
-                session.add_all([
-                    Problem(
-                        id=problem_id,
-                        title="Web scoring problem",
-                        statement="<script>alert('statement')</script><p>Task</p>",
-                        sourcePlatform=SourcePlatform.DIRECT,
-                        sourceId=problem_id,
-                        license=License.MIT,
-                        tier=DataTier.CURATED,
-                    ),
-                    Learner(
-                        id=learner_id,
-                        source=SourcePlatform.DIRECT,
-                        sourceUserId=learner_id,
-                    ),
-                    EvalSet(
-                        id=gold_id,
-                        role=EvalSetRole.GOLD,
-                        randomSeed=1,
-                        scriptGitSha="test",
-                        manifest={},
-                    ),
-                ])
-                session.flush()
-                session.add(EvalSet(
-                    id=set_id,
-                    role=EvalSetRole.CALA,
-                    parentSetId=gold_id,
-                    randomSeed=1,
-                    scriptGitSha="test",
-                    manifest={},
-                ))
-                session.add_all([
-                    Submission(
-                        id=identifier,
-                        learnerId=learner_id,
-                        problemId=problem_id,
-                        source=SourcePlatform.DIRECT,
-                        sourceSubmissionId=identifier,
-                        originalLanguage=Language.PYTHON,
-                        code="x = 1\n    print(x)\n",
-                        sourceStatus="PRIVATE_VERDICT_MARKER",
-                    )
-                    for identifier in identifiers
-                ])
-                session.flush()
-                session.add_all([
-                    EvalSetMember(
-                        evalSetId=set_id,
-                        submissionId=identifier,
-                        langGroup="PYTHON",
-                        statusGroup="AC",
-                        codeSizeTercile=1,
-                        errorPosition="T1",
-                    )
-                    for identifier in identifiers
-                ])
-            yield SimpleNamespace(
-                app=app,
-                client=app.test_client(),
-                session=session,
-                set_id=set_id,
-                identifiers=identifiers,
-                users=users,
-            )
-        finally:
-            session.close()
-            transaction.rollback()
+ROOT = Path(__file__).resolve().parents[2]
 
 
-def token(client):
-    with client.session_transaction() as state:
-        return state["scoring_csrf"]
 
 
-def login(web, name="hau", password=None):
-    web.client.get("/score/login")
-    return web.client.post("/score/login", data={
-        "username": name,
-        "password": password or f"test-{name}",
-        "csrf_token": token(web.client),
-    })
 
 
-def score_path(web, index=0):
-    return f"/score/{web.set_id}/{web.identifiers[index]}"
 
 
-def open_rubric(web, index=0, notes="Initial private notes"):
-    return web.client.post(score_path(web, index), data={
-        "action": "open",
-        "freeNotes": notes,
-        "csrf_token": token(web.client),
-    })
 
 
-def score_form(**changes):
-    return {
-        "B1_level": "3",
-        "B2_level": "3",
-        "B3_level": "3",
-        "freeNotes": "Initial private notes",
-        "raterExperience": "5 years",
-        **changes,
-    }
+
+
 
 
 def test_config_decodes_base64url(monkeypatch, web):

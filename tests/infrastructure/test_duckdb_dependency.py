@@ -13,7 +13,7 @@ from app.extensions import db
 def test_duckdb_version_and_parquet_round_trip(app, tmp_path):
     assert duckdb.__version__ == "1.5.6"
 
-    migrations = Path(__file__).resolve().parents[1] / "migrations"
+    migrations = Path(__file__).resolve().parents[2] / "migrations"
     config = Config()
     config.set_main_option("script_location", str(migrations))
     expected_heads = set(
