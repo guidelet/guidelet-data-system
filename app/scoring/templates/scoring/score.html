@@ -1,113 +1,98 @@
 {% extends "scoring/base.html" %}
 {% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='scoring.css') }}">
 {% set findings = hints.by_line %}
-<p><a href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id) }}">← {{ eval_set.id }}</a></p>
-<h1>{{ submission.id }}</h1>
-{% if submitted %}
-<p class="notice">Tập đã nộp — lưu sẽ tạo bản sửa mới</p>
-{% endif %}
+<div id="scoring-page">
+<nav class="scoring-topbar" aria-label="Điều hướng chấm">
+  <a id="set-link" href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id) }}">← {{ eval_set.id }}</a>
+  {% if navigation is defined %}<span>Bài {{ navigation.position }}/{{ navigation.total }}</span>
+  <progress max="{{ navigation.total }}" value="{{ navigation.completed }}"></progress><span>{{ navigation.completed }}/{{ navigation.total }} đã chấm</span>
+  {% for id, label, value in [('previous-link','←',navigation.previous_id),('next-link','→',navigation.next_id),('unscored-link','Chưa chấm · Z',navigation.next_unscored_id)] %}
+  {% if value %}<a id="{{ id }}" aria-label="{{ 'Bài trước' if id == 'previous-link' else ('Bài sau' if id == 'next-link' else 'Bài chưa chấm kế tiếp') }}" href="{{ url_for('scoring.score_submission', eval_set_id=eval_set.id, submission_id=value) }}">{{ label }}</a>{% else %}<span id="{{ id }}" aria-disabled="true">{{ label }}</span>{% endif %}
+  {% endfor %}{% endif %}
+  {% if previous_problem and previous_problem.set == eval_set.id and previous_problem.problem != problem.id %}<span class="new-problem">Đề mới</span>{% endif %}
+  <button type="button" id="rubric-toggle" aria-controls="rubric-drawer" aria-expanded="false">? Trợ giúp</button>
+</nav>
+<p class="submission-title">{{ submission.id }}</p>
+{% if submitted %}<p class="notice">Tập đã nộp — lưu sẽ tạo bản sửa mới</p>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-
 <style>{{ highlight_css }}</style>
-<a class="rubric-jump" href="#scoring-controls">Về thang đo</a>
 <div class="scoring-layout">
-<div class="source-column">
-  <section class="panel">
-    <h2 class="problem-heading">{{ problem.id }} · {{ problem.title }}</h2>
-    {% if previous_problem and previous_problem.set == eval_set.id and previous_problem.problem != problem.id %}
-    <p class="new-problem" role="status">Đề mới</p>
-    {% endif %}
-    <details><summary>{{ problem.title }} · Xem đề</summary>
-    <iframe sandbox srcdoc="{{ problem.statement }}" title="Nội dung đề"></iframe></details>
-    <h2>Mã nguồn · {{ submission.originalLanguage.value }}</h2>
-    <div class="buttons">
-      <button type="button" id="whitespace-toggle" aria-pressed="false">Hiện khoảng trắng</button>
-      <a target="_blank" rel="noopener" href="{{ url_for('scoring.original_code', eval_set_id=eval_set.id, submission_id=submission.id) }}">Xem bản gốc</a>
-    </div>
-    <p>Gợi ý: {{ hints.count }} dòng nghi thụt lề không nhất quán. Người chấm tự quyết định.
-      <button type="button" id="indentation-toggle" aria-pressed="true">Đánh dấu thụt lề</button></p>
-    {% if 0 in findings %}<p class="notice">{{ findings[0] }}</p>{% endif %}
-    <p id="evidence-target" role="status">Bấm số dòng để thêm bằng chứng vào B1; Shift + bấm để thêm khoảng.</p>
+<section class="source-column panel">
+  <div class="source-heading"><nav class="source-tabs" aria-label="Nội dung bài"><a href="#code-panel" id="code-tab">Code</a><a href="#problem-panel" id="problem-tab">Đề <kbd>D</kbd></a></nav><span>{{ submission.originalLanguage.value }} · {{ problem.id }}</span></div>
+  <h2 class="problem-heading">{{ problem.title }}</h2>
+  <div class="source-tools">
+    <button type="button" id="whitespace-toggle" aria-pressed="false">⎵ Khoảng trắng <kbd>W</kbd></button>
+    <button type="button" id="indentation-toggle" aria-pressed="true" title="Gợi ý: {{ hints.count }} dòng nghi thụt lề không nhất quán. Người chấm tự quyết định.">⚑ Thụt lề ({{ hints.count }}) <kbd>I</kbd></button>
+    <a target="_blank" rel="noopener" href="{{ url_for('scoring.original_code', eval_set_id=eval_set.id, submission_id=submission.id) }}">↗ Gốc</a>
+  </div>
+  {% if 0 in findings %}<p class="notice">{{ findings[0] }}</p>{% endif %}
+  <section id="code-panel">
     <div class="source-scroll">
-      <pre class="line-numbers">{% for number in line_numbers %}<button type="button" data-line="{{ number }}" class="line-number{% if number in findings %} indentation-finding{% endif %}" title="{{ findings.get(number, 'Thêm dòng bằng chứng') }}" aria-label="Dòng {{ number }}: {{ findings.get(number, 'Thêm bằng chứng') }}">{{ number }}{% if number in findings %}<span class="finding-marker"> !</span>{% endif %}</button>{{ '\n' }}{% endfor %}</pre>
+      <pre class="line-numbers">{% for number in line_numbers %}<button type="button" data-line="{{ number }}" class="line-number{% if number in findings %} indentation-finding{% endif %}" title="{{ findings.get(number, 'Gắn hoặc gỡ dòng bằng chứng') }}" aria-label="Dòng {{ number }}: {{ findings.get(number, 'Gắn hoặc gỡ bằng chứng') }}">{{ number }}{% if number in findings %}<span class="finding-marker"> !</span>{% endif %}</button>{{ '\n' }}{% endfor %}</pre>
       <pre class="source-code" id="source-code" data-original="{{ submission.code }}"><span></span>{{ highlighted }}</pre>
     </div>
-    <p id="indentation-message" role="status"></p>
-    <label class="field">Nhận xét nhanh (không bắt buộc)
-      <textarea name="freeNotes" form="score-form">{{ values.get('freeNotes', '') }}</textarea>
-    </label>
   </section>
-</div>
+  <section id="problem-panel"><iframe sandbox srcdoc="{{ problem.statement }}" title="Nội dung đề"></iframe></section>
+  <p id="indentation-message" class="screen-reader-status" role="status"></p>
+  <label class="field quick-notes">Nhận xét nhanh
+    <textarea name="freeNotes" form="score-form" rows="1">{{ values.get('freeNotes', '') }}</textarea>
+  </label>
+</section>
 <aside id="scoring-controls" class="scoring-controls">
 <section class="panel">
-    <h2>Barem {{ rubric.version }}</h2>
+  <details id="rubric-drawer" class="rubric-drawer">
+    <summary>Trợ giúp · Barem {{ rubric.version }}</summary><button type="button" id="drawer-close">Đóng · Esc</button>
+    <h2>Phím tắt</h2><p>1–4: chọn mức và sang tiêu chí kế; N: N/A B1; Backspace: bỏ mức; Tab/Shift+Tab: đổi tiêu chí; E: Lý do; Enter/Ctrl+Enter: Lưu & tiếp; Ctrl+S: Lưu; ←/→: đổi bài; Z: chưa chấm; D: Code/Đề; W: khoảng trắng; I: thụt lề; ?: trợ giúp; Esc: đóng.</p>
+    <p>Phím đơn không hoạt động trong ô gõ. Bấm số dòng để gắn/gỡ bằng chứng; Shift + bấm thêm khoảng. Gợi ý thụt lề không tự điền điểm hoặc bằng chứng; người chấm tự quyết định.</p>
     <p>{{ rubric.legend }}</p>
-    <details class="global-rules" open>
-      <summary>Quy tắc chung</summary>
-      <ol>{% for rule in rubric.global_rules %}<li>{{ rule }}</li>{% endfor %}</ol>
-    </details>
-    <h2>Chấm điểm</h2>
-    <p class="shortcut-help">Phím 1–4: chọn mức và chuyển tiêu chí. Phím N: N/A ở B1. Phím tắt chỉ hoạt động ngoài ô nhập văn bản.</p>
-    <form method="post" id="score-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      {% for criterion in ['B1', 'B2', 'B3'] %}
-      <details class="criterion" data-criterion="{{ criterion }}" open>
+    <details class="global-rules" open><summary>Quy tắc chung</summary><ol>{% for rule in rubric.global_rules %}<li>{{ rule }}</li>{% endfor %}</ol></details>
+    {% for criterion in ['B1','B2','B3'] %}<section class="drawer-criterion" data-criterion="{{ criterion }}"><h2>{{ rubric.criteria[criterion].title }}</h2><h3>Cách xét</h3><ul>{% for note in rubric.criteria[criterion].notes %}<li>{{ note }}</li>{% endfor %}</ul></section>{% endfor %}
+  </details>
+  <nav class="criterion-steps" aria-label="Các bước chấm">{% for criterion in ['B1','B2','B3'] %}<button type="button" data-step="{{ criterion }}" aria-pressed="false">{{ criterion }} <span class="step-status">○ Chưa chấm</span></button>{% endfor %}</nav>
+  <form method="post" id="score-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for criterion in ['B1','B2','B3'] %}
+    <details class="criterion" data-criterion="{{ criterion }}" open>
       <summary>{{ rubric.criteria[criterion].title }}</summary>
-      <fieldset>
-        <legend>{{ criterion }}</legend>
-        {% for level in ['1', '2', '3', '4'] %}
-        <div class="level-choice">
-          <label class="choice" for="{{ criterion }}-{{ level }}">
-            <input id="{{ criterion }}-{{ level }}" type="radio" aria-describedby="{{ criterion }}-{{ level }}-description"
-                   name="{{ criterion }}_level" value="{{ level }}"
-                   {% if values.get(criterion ~ '_level') == level %}checked{% endif %} required>
-            Mức {{ level }}
-          </label>
-          <p class="level-description" id="{{ criterion }}-{{ level }}-description">{{ rubric.criteria[criterion].levels[level] }}</p>
-        </div>
+      <button type="button" class="criterion-help">Cách xét · ?</button>
+      <fieldset><legend>{{ criterion }}</legend>
+        {% for level in ['1','2','3','4'] %}
+        <label class="choice" for="{{ criterion }}-{{ level }}" title="{{ rubric.criteria[criterion].levels[level] }}">
+          <input id="{{ criterion }}-{{ level }}" type="radio" aria-describedby="{{ criterion }}-{{ level }}-description" name="{{ criterion }}_level" value="{{ level }}" {% if values.get(criterion ~ '_level') == level %}checked{% endif %} required>
+          <span class="level-key">{{ level }}</span><p class="level-description" id="{{ criterion }}-{{ level }}-description">{{ rubric.criteria[criterion].levels[level] }}</p>
+        </label>
         {% endfor %}
-        {% if criterion == 'B1' %}
-        <div class="level-choice">
-          <label class="choice" for="B1-na">
-            <input id="B1-na" type="radio" aria-describedby="B1-na-description"
-                   name="B1_level" value="NOT_APPLICABLE_BY_RUBRIC"
-                   {% if values.get('B1_level') == 'NOT_APPLICABLE_BY_RUBRIC' %}checked{% endif %} required>
-            N/A
-          </label>
-          <p class="level-description" id="B1-na-description">{{ rubric.criteria.B1.na }}</p>
-        </div>
-        {% else %}<p class="criterion-na">{{ rubric.criteria[criterion].na }}.</p>{% endif %}
-        <div class="criterion-notes">
-          <h3>Cách xét {{ criterion }}</h3>
-          <ul>{% for note in rubric.criteria[criterion].notes %}<li>{{ note }}</li>{% endfor %}</ul>
-        </div>
-        <label class="field">Dòng bằng chứng · ví dụ: 12,15..18
-          <input type="text" name="{{ criterion }}_evidence"
-                 value="{{ values.get(criterion ~ '_evidence', '') }}">
+        {% if criterion == 'B1' %}<label class="choice" for="B1-na" title="{{ rubric.criteria.B1.na }}">
+          <input id="B1-na" type="radio" aria-describedby="B1-na-description" name="B1_level" value="NOT_APPLICABLE_BY_RUBRIC" {% if values.get('B1_level') == 'NOT_APPLICABLE_BY_RUBRIC' %}checked{% endif %} required>
+          <span class="level-key">N</span><span class="na-label">N/A</span><p class="level-description" id="B1-na-description">{{ rubric.criteria.B1.na }}</p>
+        </label>{% else %}<p class="criterion-na">{{ rubric.criteria[criterion].na }}</p>{% endif %}
+        <div class="criterion-notes"><h3>Cách xét {{ criterion }}</h3><ul>{% for note in rubric.criteria[criterion].notes %}<li>{{ note }}</li>{% endfor %}</ul></div>
+        <div class="evidence-chips" aria-label="Bằng chứng đã chọn"></div>
+        <p class="criterion-error" role="status"></p>
+        <label class="field evidence-field">Bằng chứng · ví dụ 12,15..18
+          <input type="text" name="{{ criterion }}_evidence" value="{{ values.get(criterion ~ '_evidence', '') }}">
         </label>
-        <label class="field">Lý do
-          <textarea name="{{ criterion }}_rationale">{{ values.get(criterion ~ '_rationale', '') }}</textarea>
-        </label>
+        <label class="field">Lý do <kbd>E</kbd><textarea name="{{ criterion }}_rationale">{{ values.get(criterion ~ '_rationale', '') }}</textarea></label>
+        <details class="snippet-picker"><summary>+ mẫu</summary><div class="snippet-options">
+          {% for level in ['1','2','3','4'] %}<button type="button" class="snippet" data-snippet="{{ rubric.criteria[criterion].levels[level] }}">{{ rubric.criteria[criterion].levels[level] }}</button>{% endfor %}
+          {% if criterion == 'B1' %}<button type="button" class="snippet" data-snippet="{{ rubric.criteria.B1.na }}">{{ rubric.criteria.B1.na }}</button>{% endif %}
+          {% for note in rubric.criteria[criterion].notes %}<button type="button" class="snippet" data-snippet="{{ note }}">{{ note }}</button>{% endfor %}
+        </div></details>
       </fieldset>
-      </details>
-      {% endfor %}
-      <p><strong>B4:</strong> NO_TEST_DATA</p>
-      <label class="field">Kinh nghiệm lập trình (số năm, nhập tự do)
-        <input type="text" name="raterExperience" value="{{ values.get('raterExperience', '') }}">
-      </label>
-      <label class="field">Câu hỏi đã đặt
-        <textarea name="questionsAsked">{{ values.get('questionsAsked', '') }}</textarea>
-      </label>
-      <label class="field">Trường hợp barem chưa bao phủ
-        <textarea name="uncoveredNotes">{{ values.get('uncoveredNotes', '') }}</textarea>
-      </label>
-      <div class="buttons">
-        <button type="submit" name="action" value="save">Lưu</button>
-        <button type="submit" name="action" value="next">Lưu &amp; bài tiếp</button>
-      </div>
-    </form>
-  </section>
+    </details>
+    {% endfor %}
+    <p class="b4">B4: NO_TEST_DATA</p>
+    <details id="other-information"><summary>Thông tin khác</summary>
+      <label class="field">Kinh nghiệm lập trình (số năm, nhập tự do)<input type="text" name="raterExperience" value="{{ values.get('raterExperience', '') }}"></label>
+      <label class="field">Câu hỏi đã đặt<textarea name="questionsAsked">{{ values.get('questionsAsked', '') }}</textarea></label>
+      <label class="field">Trường hợp barem chưa bao phủ<textarea name="uncoveredNotes">{{ values.get('uncoveredNotes', '') }}</textarea></label>
+    </details>
+    <div class="save-buttons"><button type="submit" name="action" value="save">Lưu <kbd>Ctrl S</kbd></button><button type="submit" name="action" value="next">Lưu &amp; tiếp <kbd>↵</kbd></button></div>
+  </form>
+</section>
 </aside>
+</div>
 </div>
 <script src="{{ url_for('static', filename='scoring.js') }}" defer></script>
 {% endblock %}

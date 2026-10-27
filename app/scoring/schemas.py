@@ -33,6 +33,16 @@ class ScoreSubject:
 
 
 @dataclass(frozen=True)
+class ScoringNavigation:
+    position: int
+    total: int
+    completed: int
+    previous_id: str | None
+    next_id: str | None
+    next_unscored_id: str | None
+
+
+@dataclass(frozen=True)
 class IndentationFinding:
     line: int
     kind: str

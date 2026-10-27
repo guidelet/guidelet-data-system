@@ -73,6 +73,9 @@ def analyze_indentation(code: str, language: object) -> list[IndentationFinding]
             mixed_rows.append((number, prefix))
         if name in {"C", "CPP", "JAVA"} and previous_code is not None:
             skip |= not previous_code.endswith((";", "{", "}", ":"))
+            # An Allman opening brace starts a block, not an expression line.
+            if body == "{":
+                skip = False
         for char in body:
             if char in ("([{" if name == "PYTHON" else "(["):
                 delimiters.append(char)
@@ -85,7 +88,6 @@ def analyze_indentation(code: str, language: object) -> list[IndentationFinding]
         rows.append((number, prefix, width, body, skip))
         previous_code = body
     invalid |= bool(delimiters) or continued
-    relevant = [row for row in rows if not row[4]]
     findings = []
 
     def add(line, kind):
@@ -93,9 +95,14 @@ def analyze_indentation(code: str, language: object) -> list[IndentationFinding]
 
     styles = Counter("tab" if "\t" in p else "space" for _, p in mixed_rows if p and not (" " in p and "\t" in p))
     minority = {style for style, count in styles.items() if count == min(styles.values())} if len(styles) == 2 else set()
+    mixed_file = len(styles) == 2 or any(" " in prefix and "\t" in prefix for _, prefix in mixed_rows)
     for number, prefix in mixed_rows:
-        if (" " in prefix and "\t" in prefix) or (prefix and ("tab" if "\t" in prefix else "space") in minority):
+        if (mixed_file and "\t" in prefix) or (prefix and ("tab" if "\t" in prefix else "space") in minority):
             add(number, "MIXED")
+    # Tab widths are ambiguous in a mixed file. Still update block structure,
+    # but do not compare those rows' widths or infer the unit from them.
+    rows = [(n, p, width, body, skip or (mixed_file and "\t" in p)) for n, p, width, body, skip in rows]
+    relevant = [row for row in rows if not row[4]]
     increases = []
     previous = 0
     for _, _, width, _, _ in relevant:

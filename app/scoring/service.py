@@ -21,6 +21,7 @@ from app.scoring.repository import ScoringRepository
 from app.scoring.schemas import (
     IndentationHints,
     ScoreSubject,
+    ScoringNavigation,
     SetSummary,
     SubmissionSummary,
 )
@@ -412,3 +413,18 @@ def indentation_hints(code: str, language: object) -> IndentationHints:
     for finding in analyze_indentation(code, language):
         grouped.setdefault(finding.line, []).append(finding.message)
     return IndentationHints({line: "; ".join(messages) for line, messages in grouped.items()})
+
+
+def scoring_navigation(session: Session, eval_set_id: str, submission_id: str, rater_id: str) -> ScoringNavigation:
+    identifiers = ordered_submission_ids(session, eval_set_id, rater_id)
+    if submission_id not in identifiers:
+        raise ScoringNotFound(submission_id)
+    index = identifiers.index(submission_id)
+    own = effective_records(session, eval_set_id, rater_id)
+    following = identifiers[index + 1:] + identifiers[:index + 1]
+    return ScoringNavigation(
+        index + 1, len(identifiers), len(own),
+        identifiers[index - 1] if index else None,
+        identifiers[index + 1] if index + 1 < len(identifiers) else None,
+        next((identifier for identifier in following if identifier not in own), None),
+    )

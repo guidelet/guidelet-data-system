@@ -1,113 +1,212 @@
 "use strict";
-const toggle = document.getElementById("whitespace-toggle");
-const source = document.getElementById("source-code");
-if (toggle && source) {
-  const original = source.cloneNode(true);
-  toggle.addEventListener("click", () => {
-    const visible = toggle.getAttribute("aria-pressed") !== "true";
-    source.replaceChildren(...Array.from(original.childNodes, node => node.cloneNode(true)));
-    if (visible) {
-      const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
-      let column = 0;
-      while (walker.nextNode()) {
-        // Arrow plus three spaces occupies the same four-column tab stop.
-        walker.currentNode.textContent = walker.currentNode.textContent.replace(/[ \t\n]|[^ \t\n]+/g, text => {
-          if (text === "\n") { column = 0; return text; }
-          if (text === "\t") { const width = 4 - column % 4; column += width; return "→" + " ".repeat(width - 1); }
-          column += text.length;
-          return text === " " ? "·" : text;
+(() => {
+  const page = document.getElementById("scoring-page");
+  if (!page) return;
+  document.documentElement.classList.add("js");
+  const form = document.getElementById("score-form");
+  const criteria = [...document.querySelectorAll("details.criterion")];
+  const source = document.getElementById("source-code"), original = source.cloneNode(true);
+  const lineCount = source.textContent ? source.textContent.split(/\r\n|\r|\n/).length - (/(?:\r\n|\r|\n)$/.test(source.textContent) ? 1 : 0) : 0;
+  const drawer = document.getElementById("rubric-drawer");
+  const originalTitle = document.title;
+  let active = criteria[0], lastLine = null, whitespace = false, showProblem = false;
+  let dirty = false, submitting = false, attempted = false;
+  const snapshot = () => JSON.stringify([...new FormData(form)].filter(([name]) => !["csrf_token", "action"].includes(name)));
+  const baseline = snapshot();
+  function changed() { dirty = snapshot() !== baseline; document.title = (dirty ? "• " : "") + originalTitle; }
+  function select(criterion, focus = false) {
+    active = criterion;
+    criteria.forEach(item => { item.open = item === active; item.classList.toggle("active", item === active); });
+    document.querySelectorAll("[data-step]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.step === active.dataset.criterion)));
+    drawer.querySelectorAll(".drawer-criterion").forEach(item => { item.hidden = item.dataset.criterion !== active.dataset.criterion; });
+    if (focus) active.querySelector("summary").focus();
+  }
+  const move = step => select(criteria[(criteria.indexOf(active) + step + criteria.length) % criteria.length], true);
+  function parseEvidence(text) {
+    const result = new Set();
+    if (!text.trim()) return result;
+    for (const part of text.split(",")) {
+      const match = part.trim().match(/^(\d+)(?:\.\.(\d+))?$/);
+      if (!match) return null;
+      const first = Number(match[1]), last = Number(match[2] || match[1]);
+      if (first < 1 || last < first || last > lineCount || !Number.isSafeInteger(last)) return null;
+      for (let n = first; n <= last; n++) result.add(n);
+    }
+    return result;
+  }
+  function ranges(lines) {
+    const sorted = [...lines].sort((a,b) => a-b), result = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const first = sorted[i]; let last = first;
+      while (sorted[i+1] === last+1) last = sorted[++i];
+      result.push([first,last]);
+    }
+    return result;
+  }
+  const serialize = lines => ranges(lines).map(([a,b]) => a === b ? String(a) : `${a}..${b}`).join(",");
+  const evidence = criterion => criterion.querySelector("[name$='_evidence']");
+  function validate(criterion) {
+    const level = criterion.querySelector("input[type=radio]:checked")?.value;
+    const lines = parseEvidence(evidence(criterion).value);
+    const message = !level && attempted ? "Chọn một mức cho tiêu chí này." : lines === null ? "Bằng chứng phải có dạng 12,15..18 và nằm trong số dòng của bài." : ["1","2"].includes(level) && !lines.size ? "Mức 1–2 phải có số dòng bằng chứng." : "";
+    criterion.classList.toggle("invalid", Boolean(message));
+    criterion.querySelector(".criterion-error").textContent = message;
+    const step = document.querySelector(`[data-step="${criterion.dataset.criterion}"]`);
+    step.classList.toggle("invalid", Boolean(message));
+    step.querySelector(".step-status").textContent = message ? (level ? "! Thiếu bằng chứng" : "! Chưa chọn mức") : level ? (level === "NOT_APPLICABLE_BY_RUBRIC" ? "● N/A" : `● Mức ${level}`) : "○ Chưa chấm";
+    return Boolean(level) && !message;
+  }
+  function highlight() {
+    const sets = criteria.map(item => parseEvidence(evidence(item).value) || new Set());
+    source.querySelectorAll(".code-line").forEach(line => {
+      const labels = [];
+      sets.forEach((set,index) => { const on = set.has(Number(line.dataset.line)); line.classList.toggle(`b${index+1}`,on); if (on) labels.push(`B${index+1}`); });
+      line.dataset.evidence = labels.join(" ");
+    });
+  }
+  function syncEvidence(criterion) {
+    const input = evidence(criterion), manual = criterion.querySelector(".evidence-manual");
+    if (manual && manual.value !== input.value) manual.value = input.value;
+    const chips = criterion.querySelector(".evidence-chips"); chips.replaceChildren();
+    const parsed = parseEvidence(input.value);
+    if (parsed) for (const [first,last] of ranges(parsed)) {
+      const button = document.createElement("button"); button.type = "button";
+      button.textContent = (first === last ? String(first) : `${first}..${last}`) + " ×";
+      button.setAttribute("aria-label", `Gỡ bằng chứng ${first === last ? first : `${first}..${last}`}`);
+      button.addEventListener("click", () => { for (let n=first; n<=last; n++) parsed.delete(n); input.value=serialize(parsed); input.dispatchEvent(new Event("input",{bubbles:true})); });
+      chips.append(button);
+    }
+    validate(criterion); highlight();
+  }
+  function picked(criterion) {
+    validate(criterion); changed();
+    if (criteria.indexOf(criterion) < criteria.length-1) select(criteria[criteria.indexOf(criterion)+1],true);
+    else { select(criterion); form.querySelector('[name=action][value=next]').focus(); }
+  }
+  criteria.forEach(criterion => {
+    const input = evidence(criterion); input.hidden = true;
+    const manual = document.createElement("input"); manual.type="text"; manual.className="evidence-manual"; manual.value=input.value;
+    manual.setAttribute("aria-label", `Gõ bằng chứng ${criterion.dataset.criterion}`); input.after(manual);
+    manual.addEventListener("input", () => { input.value=manual.value; syncEvidence(criterion); changed(); });
+    input.addEventListener("input", () => syncEvidence(criterion));
+    criterion.querySelector("summary").addEventListener("click", event => { event.preventDefault(); select(criterion,true); });
+    criterion.querySelectorAll("input[type=radio]").forEach(radio => {
+      radio.addEventListener("click",()=>{ if (active===criterion) picked(criterion); });
+      radio.addEventListener("change",()=>{ if (active===criterion) picked(criterion); });
+    });
+    criterion.querySelector(".criterion-help").addEventListener("click", () => { select(criterion); rubric(true); });
+    criterion.querySelectorAll(".snippet").forEach(button => button.addEventListener("click", () => {
+      const textarea=criterion.querySelector("[name$='_rationale']");
+      textarea.value += (textarea.value && !textarea.value.endsWith("\n") ? "\n" : "") + button.dataset.snippet;
+      criterion.querySelector(".snippet-picker").open=false; textarea.focus(); textarea.dispatchEvent(new Event("input",{bubbles:true}));
+    }));
+    syncEvidence(criterion);
+  });
+  document.querySelectorAll("[data-step]").forEach(button => {
+    const criterion=criteria.find(item => item.dataset.criterion===button.dataset.step);
+    button.addEventListener("click",()=>select(criterion,true));
+    button.addEventListener("focus",()=>select(criterion));
+  });
+  // Clone syntax-token ancestors per line; never reconstruct source via innerHTML.
+  function renderCode() {
+    const lines=[document.createElement("span")];
+    function walk(node,ancestors) {
+      if (node.nodeType===Node.TEXT_NODE) node.textContent.split("\n").forEach((part,index) => {
+        if (index) lines.push(document.createElement("span"));
+        let content=document.createTextNode(part);
+        for (let j=ancestors.length-1;j>=0;j--) { const wrapper=ancestors[j].cloneNode(false); wrapper.append(content); content=wrapper; }
+        lines.at(-1).append(content);
+      });
+      else if (node.nodeType===Node.ELEMENT_NODE) for (const child of node.childNodes) walk(child,[...ancestors,node]);
+    }
+    for (const child of original.childNodes) walk(child,[]);
+    const fragment=document.createDocumentFragment();
+    lines.forEach((line,index) => {
+      line.className="code-line"; line.dataset.line=String(index+1);
+      if (whitespace) {
+        const walker=document.createTreeWalker(line,NodeFilter.SHOW_TEXT); let column=0;
+        while (walker.nextNode()) walker.currentNode.textContent=walker.currentNode.textContent.replace(/\t| |[^\t ]+/g,part => {
+          if (part==="\t") { const width=4-column%4; column+=width; return "→"+" ".repeat(width-1); }
+          column+=part.length; return part===" " ? "·" : part;
         });
       }
-    }
-    toggle.setAttribute("aria-pressed", String(visible));
-  });
-}
-document.querySelectorAll("details.criterion").forEach(details => {
-  details.addEventListener("focusin", event => {
-    if (!event.target.closest("summary")) details.open = true;
-  });
-});
-
-document.addEventListener("invalid", event => {
-  const criterion = event.target.closest("details.criterion");
-  if (criterion) criterion.open = true;
-}, true);
-
-const hintToggle = document.getElementById("indentation-toggle");
-if (hintToggle) hintToggle.addEventListener("click", () => {
-  const enabled = hintToggle.getAttribute("aria-pressed") !== "true";
-  hintToggle.setAttribute("aria-pressed", String(enabled));
-  document.querySelector(".line-numbers").classList.toggle("hints-hidden", !enabled);
-});
-
-let activeCriterion = document.querySelector("details.criterion");
-let lastLine = null;
-const targetStatus = document.getElementById("evidence-target");
-function selectCriterion(details) {
-  activeCriterion = details;
-  if (targetStatus) targetStatus.textContent = `Đang thêm bằng chứng vào ${details.dataset.criterion}. Shift + bấm số dòng để thêm khoảng.`;
-}
-document.querySelectorAll("details.criterion").forEach(details => {
-  details.addEventListener("focusin", () => selectCriterion(details));
-  details.querySelector("summary").addEventListener("click", () => selectCriterion(details));
-});
-document.querySelectorAll("[data-line]").forEach(button => {
-  button.addEventListener("focus", () => {
-    document.getElementById("indentation-message").textContent = button.classList.contains("indentation-finding") ? `Dòng ${button.dataset.line}: ${button.title}` : "";
-  });
-  button.addEventListener("click", event => {
-    if (!activeCriterion) return;
-    const input = activeCriterion.querySelector("input[name$='_evidence']");
-    const selected = new Set();
-    const parts = input.value.trim() ? input.value.split(",") : [];
-    for (const part of parts) {
-      const match = part.trim().match(/^(\d+)(?:\.\.(\d+))?$/);
-      if (!match || +match[1] < 1 || +(match[2] || match[1]) < +match[1] || +(match[2] || match[1]) > document.querySelectorAll("[data-line]").length) {
-        targetStatus.textContent = "Sửa định dạng bằng chứng hiện tại (ví dụ 12,15..18) trước khi thêm dòng.";
-        return;
-      }
-      for (let n = +match[1]; n <= +(match[2] || match[1]); n++) selected.add(n);
-    }
-    const line = +button.dataset.line;
-    const start = event.shiftKey && lastLine !== null ? Math.min(lastLine, line) : line;
-    const end = event.shiftKey && lastLine !== null ? Math.max(lastLine, line) : line;
-    for (let n = start; n <= end; n++) selected.add(n);
-    const sorted = [...selected].sort((a, b) => a - b);
-    const ranges = [];
-    for (let i = 0; i < sorted.length; i++) {
-      const first = sorted[i];
-      let last = first;
-      while (sorted[i + 1] === last + 1) last = sorted[++i];
-      ranges.push(first === last ? String(first) : `${first}..${last}`);
-    }
-    input.value = ranges.join(",");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    lastLine = line;
-    activeCriterion.open = true;
-    selectCriterion(activeCriterion);
-  });
-});
-
-document.addEventListener("keydown", event => {
-  if (event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-  const target = event.target;
-  if (target.closest("input:not([type='radio']):not([type='checkbox']):not([type='button']):not([type='submit']):not([type='reset']), textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox']")) return;
-  const key = event.key.toLowerCase();
-  if (!activeCriterion || !(/^[1-4]$/.test(key) || (key === "n" && activeCriterion.dataset.criterion === "B1"))) return;
-  const value = key === "n" ? "NOT_APPLICABLE_BY_RUBRIC" : key;
-  const radio = activeCriterion.querySelector(`input[type='radio'][value='${value}']`);
-  if (!radio) return;
-  event.preventDefault();
-  radio.checked = true;
-  radio.dispatchEvent(new Event("change", { bubbles: true }));
-  const criteria = [...document.querySelectorAll("details.criterion")];
-  const next = criteria[criteria.indexOf(activeCriterion) + 1];
-  if (next) {
-    next.open = true;
-    selectCriterion(next);
-    next.querySelector("summary").focus();
-  } else {
-    activeCriterion.open = true;
-    activeCriterion.querySelector("summary").focus();
+      fragment.append(line); if (index<lines.length-1) fragment.append(document.createTextNode("\n"));
+    });
+    source.replaceChildren(fragment); highlight();
   }
-});
+  renderCode();
+  document.querySelectorAll("button.line-number").forEach(button => {
+    button.disabled=Number(button.dataset.line)>lineCount;
+    button.addEventListener("pointerdown",event => { if (event.shiftKey) event.preventDefault(); });
+    button.addEventListener("click",event => {
+      const line=Number(button.dataset.line); if (line>lineCount) return;
+      const parsed=parseEvidence(evidence(active).value); if (!parsed) { active.querySelector(".evidence-manual").focus(); return; }
+      if (event.shiftKey && lastLine !== null) for (let n=Math.min(lastLine,line);n<=Math.max(lastLine,line);n++) parsed.add(n);
+      else if (parsed.has(line)) parsed.delete(line); else parsed.add(line);
+      evidence(active).value=serialize(parsed); evidence(active).dispatchEvent(new Event("input",{bubbles:true})); lastLine=line;
+    });
+    button.addEventListener("focus",() => { document.getElementById("indentation-message").textContent=button.classList.contains("indentation-finding") ? button.title : ""; });
+  });
+  document.getElementById("whitespace-toggle").addEventListener("click",event => { whitespace=!whitespace; event.currentTarget.setAttribute("aria-pressed",String(whitespace)); renderCode(); });
+  document.getElementById("indentation-toggle").addEventListener("click",event => { const on=event.currentTarget.getAttribute("aria-pressed")!=="true"; event.currentTarget.setAttribute("aria-pressed",String(on)); document.querySelector(".line-numbers").classList.toggle("hints-hidden",!on); });
+  function tab(problem) {
+    showProblem=problem; document.getElementById("problem-panel").hidden=!problem; document.getElementById("code-panel").hidden=problem;
+    document.getElementById("code-tab").setAttribute("aria-selected",String(!problem)); document.getElementById("problem-tab").setAttribute("aria-selected",String(problem));
+  }
+  ["code","problem"].forEach(name => document.getElementById(`${name}-tab`).addEventListener("click",event => { event.preventDefault(); tab(name==="problem"); })); tab(false);
+  function rubric(open) { drawer.open=open; document.getElementById("rubric-toggle").setAttribute("aria-expanded",String(open)); if (open) document.getElementById("drawer-close").focus(); }
+  document.getElementById("rubric-toggle").addEventListener("click",() => rubric(!drawer.open));
+  document.getElementById("drawer-close").addEventListener("click",() => { rubric(false); document.getElementById("rubric-toggle").focus(); });
+  drawer.addEventListener("toggle",() => document.getElementById("rubric-toggle").setAttribute("aria-expanded",String(drawer.open)));
+  const notes=document.querySelector('[name=freeNotes]');
+  function resizeNotes() { notes.style.height="auto"; notes.style.height=Math.max(34,notes.scrollHeight)+"px"; }
+  notes.addEventListener("input",() => { resizeNotes(); changed(); }); resizeNotes();
+  form.addEventListener("input",changed); form.addEventListener("change",changed);
+  function navigate(url) { if (!url) return; if (dirty && !confirm("Có thay đổi chưa lưu. Bạn muốn rời trang?")) return; dirty=false; location.assign(url); }
+  document.addEventListener("click",event => {
+    const link=event.target.closest("a[href]");
+    if (dirty && link && link.target!=="_blank" && !link.getAttribute("href").startsWith("#") && !event.ctrlKey && !event.metaKey) { event.preventDefault(); navigate(link.href); }
+  });
+  document.querySelector("header form")?.addEventListener("submit",event => { if (dirty && !confirm("Đăng xuất khi có thay đổi chưa lưu?")) event.preventDefault(); else dirty=false; });
+  window.addEventListener("beforeunload",event => { if (dirty) { event.preventDefault(); event.returnValue=""; } });
+  function checkForm() {
+    attempted=true;
+    const invalid=criteria.filter(item => !validate(item));
+    if (invalid.length) { select(invalid[0]); const radio=active.querySelector("input[type=radio]:checked"); (radio ? active.querySelector(".evidence-manual") : active.querySelector("input[type=radio]")).focus(); return false; }
+    return true;
+  }
+  // Disable native early validation only after enhancement, so hidden steps can
+  // be opened before focusing errors. The native POST and server rules stay intact.
+  form.noValidate=true;
+  form.addEventListener("submit",event => { if (submitting || !checkForm()) { event.preventDefault(); return; } submitting=true; dirty=false; });
+  function submit(action) { if (!submitting && checkForm()) form.requestSubmit(form.querySelector(`[name=action][value=${action}]`)); }
+  document.addEventListener("keydown",event => {
+    if (event.defaultPrevented || event.repeat) return;
+    const key=event.key.toLowerCase(), command=event.ctrlKey || event.metaKey;
+    if (command && !event.altKey && ["s","enter"].includes(key)) { event.preventDefault(); submit(key==="s" ? "save" : "next"); return; }
+    if (command || event.altKey) return;
+    if (key==="escape") { if (drawer.open) { rubric(false); active.querySelector("summary").focus(); } else active.querySelectorAll(".snippet-picker[open]").forEach(item => { item.open=false; }); return; }
+    if (event.target.closest("input:not([type=radio]):not([type=checkbox]),textarea,select,[contenteditable]:not([contenteditable=false])")) return;
+    if (drawer.open) { if (key==="?") { event.preventDefault(); rubric(false); } return; }
+    if (key==="?") { event.preventDefault(); rubric(true); return; }
+    if (event.shiftKey && key!=="tab") return;
+    if (/^[1-4]$/.test(key) || (key==="n" && active.dataset.criterion==="B1")) {
+      event.preventDefault(); const radio=active.querySelector(`input[value="${key==="n" ? "NOT_APPLICABLE_BY_RUBRIC" : key}"]`); radio.checked=true; picked(active);
+    } else if (key==="backspace") { event.preventDefault(); active.querySelectorAll("input[type=radio]").forEach(input => { input.checked=false; }); validate(active); changed(); }
+    else if (key==="tab") { event.preventDefault(); move(event.shiftKey ? -1 : 1); }
+    else if (key==="e") { event.preventDefault(); active.querySelector("[name$='_rationale']").focus(); }
+    else if (key==="enter") { event.preventDefault(); submit("next"); }
+    else if (key==="d") { event.preventDefault(); tab(!showProblem); }
+    else if (key==="w") { event.preventDefault(); document.getElementById("whitespace-toggle").click(); }
+    else if (key==="i") { event.preventDefault(); document.getElementById("indentation-toggle").click(); }
+    else if (["arrowleft","arrowright","z"].includes(key)) { event.preventDefault(); navigate(document.getElementById(({arrowleft:"previous",arrowright:"next",z:"unscored"})[key]+"-link")?.href); }
+  });
+  select(active);
+  function fitWorkspace() {
+    const layout=document.querySelector(".scoring-layout");
+    const wide=window.innerWidth>=1024;
+    layout.style.height=wide ? Math.max(320,innerHeight-layout.getBoundingClientRect().top-12)+"px" : "";
+    document.querySelectorAll(".source-column,.scoring-controls").forEach(column=>{ column.style.height=wide ? "100%" : ""; });
+  }
+  fitWorkspace();window.addEventListener("resize",fitWorkspace);
+})();
