@@ -33,6 +33,16 @@ class ScoreSubject:
 
 
 @dataclass(frozen=True)
+class RubricContext:
+    current_config_id: str
+    record_config_id: str
+
+    @property
+    def is_legacy(self) -> bool:
+        return self.record_config_id != self.current_config_id
+
+
+@dataclass(frozen=True)
 class ScoringNavigation:
     position: int
     total: int

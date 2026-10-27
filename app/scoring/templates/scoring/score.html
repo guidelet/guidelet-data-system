@@ -14,6 +14,9 @@
   <button type="button" id="rubric-toggle" aria-controls="rubric-drawer" aria-expanded="false">? Trợ giúp</button>
 </nav>
 <p class="submission-title">{{ submission.id }}</p>
+{% if rubric_info is defined %}
+<p class="submission-title">Barem {{ rubric_info.record_config_id }}{% if rubric_info.is_legacy %} · Bản ghi theo barem {{ rubric_info.record_config_id }} · Nội dung tham khảo hiện hành: {{ rubric.version }}{% endif %}</p>
+{% endif %}
 {% if submitted %}<p class="notice">Tập đã nộp — lưu sẽ tạo bản sửa mới</p>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <style>{{ highlight_css }}</style>

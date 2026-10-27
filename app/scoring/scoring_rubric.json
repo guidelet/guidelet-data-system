@@ -1,5 +1,5 @@
 {
-  "version": "v1.1-merged",
+  "version": "v1.2",
   "legend": "Mức: 4 Vượt mức cần thiết · 3 Đạt — mốc chuẩn · 2 Chưa đạt, vấn đề cục bộ · 1 Có vấn đề mang tính hệ thống.",
   "global_rules": [
     "Mức 1 hoặc 2 phải ghi số dòng bằng chứng.",
@@ -35,6 +35,7 @@
       },
       "na": "Luôn phải cho điểm",
       "notes": [
+        "B2 chỉ xét ý nghĩa của tên: tên có cho biết vai trò không. Kiểu chữ của tên (camelCase, snake_case…) xét ở B3.",
         "i, j, k được chấp nhận cho biến đếm có phạm vi ngắn.",
         "Tên lấy đúng từ đề bài và vai trò rõ ràng thì không tính là tên chung chung."
       ]
@@ -49,9 +50,11 @@
       },
       "na": "Luôn phải cho điểm",
       "notes": [
+        "\"Quy ước đặt tên\" ở B3 là kiểu chữ và cách nối từ của tên theo quy ước của ngôn ngữ. Không xét tên có mang thông tin hay không; việc đó thuộc B2.",
         "Thiếu chú thích không phải căn cứ để hạ xuống mức 1–2. Thiếu chú thích không loại mức 4, nhưng cũng không đủ để lên mức 4.",
         "Hằng số hoặc tên lệnh lấy từ đề, có vai trò rõ, không bị phạt là magic number."
       ]
     }
-  }
+  },
+  "rubricConfigId": "v1.2"
 }

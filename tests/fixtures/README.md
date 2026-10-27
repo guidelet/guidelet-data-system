@@ -1,6 +1,6 @@
 # G2a regression fixtures
 
-`rubric_v1_1.html` is the unedited source template from `ad069e6:app/templates/scoring/rubric.html`. It is a test-only historical snapshot; runtime merged rubric text has one source in `app/scoring_rubric.json`, checked against the user-provided `tests/fixtures/barem_v1_1_merged.md`. The historical source is retained here as `rubric_v1_1.html`; no duplicate archive is needed.
+`rubric_v1_1.html` is the unedited source template from `ad069e6:app/templates/scoring/rubric.html`. It is a test-only historical snapshot; runtime rubric text has one source in `app/scoring/scoring_rubric.json`, currently checked against the user-provided `tests/fixtures/barem_v1_2.md`. `barem_v1_1_merged.md` remains an unchanged historical fixture. The historical source is retained here as `rubric_v1_1.html`; no duplicate archive is needed.
 
 `g2a_hau_CAL-A.csv` and `g2a_khoi_CAL-A.csv` are synthetic paired samples (28 submissions, Python and C++, B1 N/A, B2 disagreements). They contain no real calibration data. CSV line endings are LF so source hashes are stable across checkouts.
 
@@ -9,3 +9,5 @@
 Baseline module SHA-256: `7a4e33bbf274e00fbedd29fe928eb6f6cd485618b7842cbbe4fdeb83116a0366`.
 
 The same existing save behavior is retained: saving an unsubmitted record updates `QualityScore.scoredAt`, while the CalibrationRecord identity/content, score values, evidence and rubric version remain unchanged. Saving after submission continues to create a correction, covered by the existing web tests.
+
+`barem_v1_2.md` records the user-provided barem v1.2 (28/10/2026): v1.1-merged with exactly two naming-boundary notes added first in B2/B3. Content tests remove Markdown backticks and the escaped tilde before comparison; no existing rubric or calibration fixture is rewritten.

@@ -121,7 +121,7 @@ def test_immediate_rubric_and_saved_score(web):
     assert "&lt;script&gt;" in html
     assert "<script>alert(" not in html
 
-    assert "Barem v1.1-merged" in html
+    assert "Barem v1.2" in html
     assert "Cách xét B1" in html
     assert "Nhận xét nhanh" in html
     assert "Mở barem" not in html
