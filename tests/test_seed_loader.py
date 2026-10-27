@@ -8,10 +8,10 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app import seed_loader
 from app.extensions import db
 from app.models.seed import Concept, ConceptPrerequisite
 from app.models.types import Level
+from app.seeding import seed_loader
 
 SOURCE = Path(__file__).resolve().parents[1] / "seeds"
 

@@ -6,7 +6,7 @@ import test_scoring_web
 
 from app.models.eval import EvalSet
 from app.models.types import EvalSetRole
-from app.scoring_service import save_score
+from app.scoring.service import save_score
 
 web = test_scoring_web.web
 

@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pytest
 from flask import Flask, render_template
 
-from app.scoring_display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
-from app.scoring_routes import scoring
+from app.scoring.display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
+from app.scoring.routes import scoring
 
 SOURCE = (Path(__file__).parent / "fixtures/barem_v1_1_merged.md").read_text(
     encoding="utf-8"
@@ -36,7 +36,7 @@ def render_screen(
     code="\n    print(1)\n\n", language="PYTHON", opened=True, values=None
 ):
     app = Flask(
-        __name__, template_folder=str(Path(__file__).parents[1] / "app/templates")
+        __name__, template_folder=str(Path(__file__).parents[1] / "app/scoring/templates")
     )
     app.secret_key = "test"
     app.register_blueprint(scoring)
@@ -192,7 +192,7 @@ def test_short_radio_labels_and_no_legacy_rule_codes():
     ]
     assert all("level-description" not in label for label in labels)
     template = (
-        Path(__file__).parents[1] / "app/templates/scoring/score.html"
+        Path(__file__).parents[1] / "app/scoring/templates/scoring/score.html"
     ).read_text(encoding="utf-8")
     assert "show_rules" not in template
     assert "scoring/rubric.html" not in template

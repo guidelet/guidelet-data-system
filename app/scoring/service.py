@@ -1,19 +1,24 @@
+
+from __future__ import annotations
+
 import random
 import re
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta, timezone
 
-from sqlalchemy import delete, select, text
+from sqlalchemy.orm import Session
 
+from app.common.uow import UnitOfWork
 from app.models.calibration import (
     CalibrationRecord,
     calibration_record_id_seq,
     quality_score_id_seq,
 )
-from app.models.eval import EvalSet, EvalSetMember
+from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
-from app.models.seed import RubricConfig, RubricWeight
 from app.models.types import EvalSetRole, NaReason, ScorerType
-from app.models.warehouse import Submission
+from app.scoring.repository import ScoringRepository
+from app.scoring.schemas import ScoreSubject, SetSummary, SubmissionSummary
 
 LOCAL_TIMEZONE = timezone(timedelta(hours=7))
 RATERS = frozenset({"hau", "khoi"})
@@ -32,45 +37,49 @@ class ScoringRejected(ValueError):
     """A scoring operation was rejected without partial writes."""
 
 
-def validate_rater(rater_id):
+class ScoringNotFound(LookupError):
+    """The requested evaluation set or membership does not exist."""
+
+
+def find_set(session: Session, eval_set_id: str) -> EvalSet:
+    result = ScoringRepository(session).eval_set(eval_set_id)
+    if result is None:
+        raise ScoringNotFound(eval_set_id)
+    return result
+
+
+def score_subject(session: Session, eval_set_id: str, submission_id: str) -> ScoreSubject:
+    repository = ScoringRepository(session)
+    if repository.member(eval_set_id, submission_id) is None:
+        raise ScoringNotFound(submission_id)
+    submission = repository.submission(submission_id)
+    return ScoreSubject(submission, repository.problem(submission.problemId))
+
+
+def previous_experience(session: Session, rater: str) -> str:
+    return ScoringRepository(session).previous_experience(rater)
+
+
+def validate_rater(rater_id: str) -> None:
     if rater_id not in RATERS:
         raise ScoringRejected("Người chấm không hợp lệ.")
 
 
-def code_lines(code):
+def code_lines(code: str) -> list[str]:
     return code.splitlines()
 
 
-def shuffled_submission_ids(session, eval_set_id, rater_id):
+def shuffled_submission_ids(session: Session, eval_set_id: str, rater_id: str) -> list[str]:
     validate_rater(rater_id)
-    identifiers = sorted(session.scalars(
-        select(EvalSetMember.submissionId).where(
-            EvalSetMember.evalSetId == eval_set_id
-        )
-    ).all())
+    identifiers = sorted(ScoringRepository(session).member_ids(eval_set_id))
     random.Random(f"{eval_set_id}:{rater_id}").shuffle(identifiers)
     return identifiers
 
-
-def own_records(session, eval_set_id, rater_id):
+def own_records(session: Session, eval_set_id: str, rater_id: str) -> list[tuple[CalibrationRecord, QualityScore]]:
     validate_rater(rater_id)
-    return session.execute(
-        select(CalibrationRecord, QualityScore)
-        .join(
-            QualityScore,
-            CalibrationRecord.qualityScoreId == QualityScore.id,
-        )
-        .where(
-            CalibrationRecord.evalSetId == eval_set_id,
-            QualityScore.scorerId == rater_id,
-            QualityScore.scorerType == ScorerType.HUMAN,
-        )
-        .order_by(CalibrationRecord.id)
-        .execution_options(populate_existing=True)
-    ).all()
+    return ScoringRepository(session).records(eval_set_id, rater_id)
 
-
-def effective_records(session, eval_set_id, rater_id):
+def effective_records(session: Session, eval_set_id: str, rater_id: str) -> dict[str, tuple[CalibrationRecord, QualityScore]]:
     records = own_records(session, eval_set_id, rater_id)
     superseded = {
         record.correctionOfId
@@ -89,7 +98,7 @@ def effective_records(session, eval_set_id, rater_id):
     return result
 
 
-def parse_evidence(value, line_count):
+def parse_evidence(value: object, line_count: int) -> list[int]:
     if value is None or value == "":
         return []
     if not isinstance(value, str):
@@ -116,7 +125,7 @@ def parse_evidence(value, line_count):
     return sorted(lines)
 
 
-def weighted_total(scores, weights, level_count):
+def weighted_total(scores: dict[str, int | None], weights: dict[str, float], level_count: int) -> float | None:
     included = [
         criterion
         for criterion, score in scores.items()
@@ -135,20 +144,13 @@ def weighted_total(scores, weights, level_count):
     return numerator / denominator
 
 
-def format_identifier(prefix, number, now):
+def format_identifier(prefix: str, number: int, now: datetime) -> str:
     year = now.astimezone(LOCAL_TIMEZONE).year
     return f"{prefix}{year}-{number:04d}"
 
 
 def _lock(session, eval_set_id, rater_id):
-    session.execute(
-        text(
-            "SELECT pg_advisory_xact_lock("
-            "hashtextextended(:scoring_key, 0))"
-        ),
-        {"scoring_key": f"scoring:{eval_set_id}:{rater_id}"},
-    )
-
+    ScoringRepository(session).lock(eval_set_id, rater_id)
 
 def _optional_text(form, name):
     value = form.get(name)
@@ -215,28 +217,22 @@ def _validate_form(form, line_count):
     return scores, reasons, evidence, rationales, notes
 
 
-def save_score(session, eval_set_id, submission_id, rater_id, form):
+def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id: str, form: Mapping[str, object]) -> CalibrationRecord:
     validate_rater(rater_id)
 
-    with session.begin_nested():
+    with UnitOfWork(session, mode="nested"):
         _lock(session, eval_set_id, rater_id)
-        eval_set = session.get(EvalSet, eval_set_id)
-        member = session.get(
-            EvalSetMember, (eval_set_id, submission_id)
-        )
+        eval_set = ScoringRepository(session).eval_set(eval_set_id)
+        member = ScoringRepository(session).member(eval_set_id, submission_id)
         if eval_set is None or member is None:
             raise ScoringRejected("Bài không thuộc tập chấm.")
 
-        submission = session.get(Submission, submission_id)
+        submission = ScoringRepository(session).submission(submission_id)
         scores, reasons, evidence, rationales, notes = _validate_form(
             form, len(code_lines(submission.code))
         )
 
-        config = session.get(RubricConfig, RUBRIC_VERSION)
-        weights = dict(session.execute(
-            select(RubricWeight.criterionId, RubricWeight.weight)
-            .where(RubricWeight.rubricConfigId == RUBRIC_VERSION)
-        ).all())
+        config, weights = ScoringRepository(session).rubric(RUBRIC_VERSION)
         if (
             config is None
             or config.levelCount != 4
@@ -253,21 +249,12 @@ def save_score(session, eval_set_id, submission_id, rater_id, form):
 
         if current is not None and current[0].submittedAt is None:
             record, quality = current
-            session.execute(
-                delete(EvidenceLine).where(
-                    EvidenceLine.qualityScoreId == quality.id
-                )
-            )
-            session.execute(
-                delete(CriterionScore).where(
-                    CriterionScore.qualityScoreId == quality.id
-                )
-            )
+            ScoringRepository(session).clear_scores(quality.id)
         else:
             quality = QualityScore(
                 id=format_identifier(
                     "QSC",
-                    session.scalar(quality_score_id_seq.next_value()),
+                    ScoringRepository(session).next_identifier(quality_score_id_seq),
                     now,
                 ),
                 submissionId=submission_id,
@@ -283,9 +270,7 @@ def save_score(session, eval_set_id, submission_id, rater_id, form):
             record = CalibrationRecord(
                 id=format_identifier(
                     "CAL",
-                    session.scalar(
-                        calibration_record_id_seq.next_value()
-                    ),
+                    ScoringRepository(session).next_identifier(calibration_record_id_seq),
                     now,
                 ),
                 qualityScoreId=quality.id,
@@ -328,19 +313,15 @@ def save_score(session, eval_set_id, submission_id, rater_id, form):
         return record
 
 
-def submit_set(session, eval_set_id, rater_id):
+def submit_set(session: Session, eval_set_id: str, rater_id: str) -> int:
     validate_rater(rater_id)
 
-    with session.begin_nested():
+    with UnitOfWork(session, mode="nested"):
         _lock(session, eval_set_id, rater_id)
-        if session.get(EvalSet, eval_set_id) is None:
+        if ScoringRepository(session).eval_set(eval_set_id) is None:
             raise ScoringRejected("Không tìm thấy tập chấm.")
 
-        members = set(session.scalars(
-            select(EvalSetMember.submissionId).where(
-                EvalSetMember.evalSetId == eval_set_id
-            )
-        ).all())
+        members = set(ScoringRepository(session).member_ids(eval_set_id))
         current = effective_records(session, eval_set_id, rater_id)
         missing = sorted(members - set(current))
         if missing:
@@ -356,3 +337,62 @@ def submit_set(session, eval_set_id, rater_id):
                 record.submittedAt = now
         session.flush()
         return len(members)
+
+def saved_form(session: Session, current: tuple[CalibrationRecord, QualityScore] | None) -> dict[str, str]:
+    if current is None:
+        return {}
+    record, quality = current
+    result = {
+        "freeNotes": record.freeNotes or "",
+        "questionsAsked": record.questionsAsked or "",
+        "uncoveredNotes": record.uncoveredNotes or "",
+        "raterExperience": record.raterExperience or "",
+    }
+    for criterion in ScoringRepository(session).criteria(quality.id):
+        if criterion.criterionId == "B4":
+            continue
+        name = criterion.criterionId
+        result[f"{name}_level"] = (
+            str(criterion.score)
+            if criterion.score is not None
+            else criterion.naReason.value
+        )
+        result[f"{name}_rationale"] = criterion.rationale or ""
+        lines = ScoringRepository(session).evidence_lines(quality.id, name)
+        result[f"{name}_evidence"] = ",".join(str(line) for line in lines)
+    return result
+
+
+
+def set_summaries(session: Session, rater_id: str) -> list[SetSummary]:
+    repository = ScoringRepository(session)
+    rows = []
+    for eval_set in repository.sets():
+        count = repository.member_count(eval_set.id)
+        own = effective_records(session, eval_set.id, rater_id)
+        submitted = (count > 0 and len(own) == count
+                     and all(record.submittedAt is not None for record, _ in own.values()))
+        rows.append(SetSummary(eval_set, count, len(own), submitted))
+    return rows
+
+
+def submission_summaries(session: Session, eval_set_id: str, rater_id: str) -> list[SubmissionSummary]:
+    identifiers = shuffled_submission_ids(session, eval_set_id, rater_id)
+    own = effective_records(session, eval_set_id, rater_id)
+    submissions = {item.id: item for item in ScoringRepository(session).submissions(identifiers)}
+    rows = []
+    for number, identifier in enumerate(identifiers, 1):
+        current = own.get(identifier)
+        rows.append(SubmissionSummary(number, submissions[identifier], current is not None,
+                                      current is not None and current[0].submittedAt is not None))
+    return rows
+
+
+def commit_score(session: Session, eval_set_id: str, submission_id: str, rater_id: str, form: Mapping[str, object]) -> CalibrationRecord:
+    with UnitOfWork(session, mode="request"):
+        return save_score(session, eval_set_id, submission_id, rater_id, form)
+
+
+def commit_submission(session: Session, eval_set_id: str, rater_id: str) -> int:
+    with UnitOfWork(session, mode="request"):
+        return submit_set(session, eval_set_id, rater_id)

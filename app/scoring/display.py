@@ -1,5 +1,7 @@
 """Presentation only: never normalize submission text or enforce rubric rules."""
 
+from __future__ import annotations
+
 import io
 import json
 import re
@@ -26,7 +28,7 @@ class ScoringStyle(DefaultStyle):
 FORMATTER = HtmlFormatter(nowrap=True, style=ScoringStyle)
 
 
-def highlighted_code(code, language):
+def highlighted_code(code: str, language: object) -> Markup:
     name = getattr(language, "value", language)
     alias = {"C": "c", "CPP": "cpp", "JAVA": "java", "PYTHON": "python"}.get(name)
     try:
@@ -45,6 +47,6 @@ def highlighted_code(code, language):
     return Markup(rendered.replace("\r", "&#13;"))
 
 
-def mixed_indentation(code):
+def mixed_indentation(code: str) -> bool:
     prefixes = re.findall(r"^[ \t]+", code, re.MULTILINE)
     return any("\t" in p for p in prefixes) and any(" " in p for p in prefixes)

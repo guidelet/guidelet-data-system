@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.common.uow import UnitOfWork
 from app.models.types import DataTier, SourcePlatform
 from app.models.warehouse import Learner, Problem, Submission
 
@@ -57,7 +58,7 @@ def upsert_batch(
             "sourceUserId": row["learnerId"].removeprefix("codenet:"),
         }
 
-    with session.begin():
+    with UnitOfWork(session):
         existing_problem = session.execute(
             select(
                 Problem.sourcePlatform,

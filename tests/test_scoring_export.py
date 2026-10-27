@@ -6,8 +6,8 @@ import pytest
 import test_scoring_web
 
 from app.models.eval import EvalSet
-from app.scoring_export import compact_evidence
-from app.scoring_service import (
+from app.scoring.export import compact_evidence
+from app.scoring.service import (
     LOCAL_TIMEZONE,
     effective_records,
     save_score,

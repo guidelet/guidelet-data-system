@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from app import scoring_routes
+from app.common.credentials import decode_scorer_users, encode_scorer_users
 from app.config import load_config
 from app.extensions import db
 from app.models.calibration import CalibrationRecord
@@ -21,9 +21,9 @@ from app.models.types import (
     SourcePlatform,
 )
 from app.models.warehouse import Learner, Problem, Submission
-from app.scoring_auth import decode_scorer_users, encode_scorer_users
-from app.scoring_service import effective_records, save_score, submit_set
-from app.seed_loader import load_seed
+from app.scoring import routes as scoring_routes
+from app.scoring.service import effective_records, save_score, submit_set
+from app.seeding.seed_loader import load_seed
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -376,7 +376,7 @@ def test_after_submission_save_creates_correction(web):
 
 
 def test_save_and_next_follows_rater_shuffle(web):
-    from app.scoring_service import shuffled_submission_ids
+    from app.scoring.service import shuffled_submission_ids
 
     login(web)
     order = shuffled_submission_ids(web.session, web.set_id, "hau")

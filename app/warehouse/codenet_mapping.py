@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.models.types import Language, SourcePlatform, Verdict
-from app.warehouse_inputs import source_compiles
+from app.warehouse.inputs import source_compiles
 
 LANGUAGES = {
     "C": Language.C,

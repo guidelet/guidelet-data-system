@@ -1,17 +1,17 @@
+
+from __future__ import annotations
+
 import base64
 import binascii
 import re
 
-import click
-from werkzeug.security import generate_password_hash
 
-
-def encode_scorer_users(users):
+def encode_scorer_users(users: dict[str, str]) -> str:
     raw = ",".join(f"{name}:{users[name]}" for name in ("hau", "khoi"))
     return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
 
 
-def decode_scorer_users(value):
+def decode_scorer_users(value: str) -> dict[str, str]:
     if not value or re.fullmatch(r"[A-Za-z0-9_-]+", value) is None:
         return {}
     try:
@@ -43,19 +43,3 @@ def decode_scorer_users(value):
         return {}
 
 
-@click.group("scoring")
-def scoring_cli():
-    """Manage scoring authentication."""
-
-
-@scoring_cli.command("hash-password")
-def hash_password_command():
-    users = {}
-    for name in ("hau", "khoi"):
-        password = click.prompt(
-            f"Mật khẩu cho {name}",
-            hide_input=True,
-            confirmation_prompt=True,
-        )
-        users[name] = generate_password_hash(password)
-    click.echo(f"SCORER_USERS_B64={encode_scorer_users(users)}")

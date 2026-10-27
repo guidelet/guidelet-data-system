@@ -6,8 +6,8 @@ import duckdb
 import pytest
 from sqlalchemy import text
 
-from app.codenet_staging import CodenetStaging
 from app.extensions import db
+from app.warehouse.codenet_staging import CodenetStaging
 
 
 @pytest.fixture

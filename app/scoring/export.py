@@ -1,12 +1,14 @@
+
+from __future__ import annotations
+
 import csv
 import io
+from collections.abc import Iterable
 
-from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app.models.eval import EvalSetMember
-from app.models.label import CriterionScore, EvidenceLine
-from app.models.warehouse import Submission
-from app.scoring_service import (
+from app.scoring.repository import ScoringRepository
+from app.scoring.service import (
     LOCAL_TIMEZONE,
     effective_records,
     own_records,
@@ -45,12 +47,8 @@ class ExportForbidden(ValueError):
     """The other rater's CSV is not yet available."""
 
 
-def set_is_submitted(session, eval_set_id, rater_id):
-    identifiers = set(session.scalars(
-        select(EvalSetMember.submissionId).where(
-            EvalSetMember.evalSetId == eval_set_id
-        )
-    ).all())
+def set_is_submitted(session: Session, eval_set_id: str, rater_id: str) -> bool:
+    identifiers = set(ScoringRepository(session).member_ids(eval_set_id))
     current = effective_records(session, eval_set_id, rater_id)
     return bool(identifiers) and identifiers <= set(current) and all(
         current[identifier][0].submittedAt is not None
@@ -58,7 +56,7 @@ def set_is_submitted(session, eval_set_id, rater_id):
     )
 
 
-def compact_evidence(lines):
+def compact_evidence(lines: Iterable[int]) -> str:
     values = sorted(set(lines))
     if not values:
         return ""
@@ -78,7 +76,7 @@ def compact_evidence(lines):
     return ",".join(parts)
 
 
-def export_scores_csv(session, eval_set_id, rater_id, viewer_id):
+def export_scores_csv(session: Session, eval_set_id: str, rater_id: str, viewer_id: str) -> bytes:
     validate_rater(rater_id)
     validate_rater(viewer_id)
     if rater_id != viewer_id and not all(
@@ -94,23 +92,14 @@ def export_scores_csv(session, eval_set_id, rater_id, viewer_id):
     writer.writeheader()
 
     for record, quality in own_records(session, eval_set_id, rater_id):
-        submission = session.get(Submission, quality.submissionId)
-        member = session.get(
-            EvalSetMember, (eval_set_id, quality.submissionId)
-        )
+        submission = ScoringRepository(session).submission(quality.submissionId)
+        member = ScoringRepository(session).member(eval_set_id, quality.submissionId)
         criteria = {
             criterion.criterionId: criterion
-            for criterion in session.scalars(
-                select(CriterionScore).where(
-                    CriterionScore.qualityScoreId == quality.id
-                )
-            )
+            for criterion in ScoringRepository(session).criteria(quality.id)
         }
         evidence = {name: [] for name in ("B1", "B2", "B3")}
-        for criterion, line in session.execute(
-            select(EvidenceLine.criterionId, EvidenceLine.lineNumber)
-            .where(EvidenceLine.qualityScoreId == quality.id)
-        ):
+        for criterion, line in ScoringRepository(session).evidence(quality.id):
             if criterion in evidence:
                 evidence[criterion].append(line)
 

@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.seed import RubricConfig, RubricWeight
-from app.seed_loader import load_seed
+from app.seeding.seed_loader import load_seed
 
 SEEDS = Path(__file__).resolve().parents[1] / "seeds"
 EXPECTED_WEIGHTS = {

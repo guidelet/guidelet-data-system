@@ -1,6 +1,6 @@
 """Verify the approved CLI defaults using the PostgreSQL app fixture."""
 
-from app.warehouse_loader import load_codenet
+from app.warehouse.loader import load_codenet
 
 
 def test_cli_resource_defaults(app):
