@@ -56,6 +56,8 @@ def analyze_indentation(code: str, language: object) -> list[IndentationFinding]
     continued = False
     logical_end_lines = set()
     preprocessor_continuation = False
+    previous_code = None
+    mixed_rows = []
     for number, (raw, masked) in enumerate(zip(code.split("\n"), clean, strict=True), 1):
         body = masked.strip()
         if name != "PYTHON" and (preprocessor_continuation or raw.lstrip().startswith("#")):
@@ -67,6 +69,10 @@ def analyze_indentation(code: str, language: object) -> list[IndentationFinding]
         prefix = re.match(r"[ \t]*", raw)[0]
         width = len(prefix.expandtabs(4))
         skip = continued or bool(delimiters) or number in string_lines
+        if not skip:
+            mixed_rows.append((number, prefix))
+        if name in {"C", "CPP", "JAVA"} and previous_code is not None:
+            skip |= not previous_code.endswith((";", "{", "}", ":"))
         for char in body:
             if char in ("([{" if name == "PYTHON" else "(["):
                 delimiters.append(char)
@@ -77,6 +83,7 @@ def analyze_indentation(code: str, language: object) -> list[IndentationFinding]
         if not delimiters and not continued:
             logical_end_lines.add(number)
         rows.append((number, prefix, width, body, skip))
+        previous_code = body
     invalid |= bool(delimiters) or continued
     relevant = [row for row in rows if not row[4]]
     findings = []
@@ -84,9 +91,9 @@ def analyze_indentation(code: str, language: object) -> list[IndentationFinding]
     def add(line, kind):
         findings.append(IndentationFinding(line, kind, MESSAGES[kind]))
 
-    styles = Counter("tab" if "\t" in p else "space" for _, p, _, _, _ in relevant if p and not (" " in p and "\t" in p))
+    styles = Counter("tab" if "\t" in p else "space" for _, p in mixed_rows if p and not (" " in p and "\t" in p))
     minority = {style for style, count in styles.items() if count == min(styles.values())} if len(styles) == 2 else set()
-    for number, prefix, _, _, _ in relevant:
+    for number, prefix in mixed_rows:
         if (" " in prefix and "\t" in prefix) or (prefix and ("tab" if "\t" in prefix else "space") in minority):
             add(number, "MIXED")
     increases = []

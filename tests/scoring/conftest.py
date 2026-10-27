@@ -3,9 +3,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 from werkzeug.security import generate_password_hash
 
+from app.extensions import db
 from app.models.eval import EvalSet, EvalSetMember
 from app.models.types import (
     DataTier,
@@ -20,6 +22,66 @@ from app.seeding.seed_loader import load_seed
 
 ROOT = Path(__file__).resolve().parents[2]
 SEEDS = ROOT / "seeds"
+
+
+@pytest.fixture
+def indentation_audit_data(app):
+    """Committed, isolated test corpus visible to a fresh READ ONLY transaction."""
+    prefix = f"audit-{uuid4().hex}"
+    set_id, empty_id = prefix + "-set", prefix + "-empty"
+    identifiers = [f"{prefix}-{i:02d}" for i in range(15)]
+    outside_id = prefix + "-outside"
+    with Session(db.engine) as setup:
+        setup.add_all([
+            Problem(id=prefix, title="Audit test", statement="<p>Task</p>",
+                    sourcePlatform=SourcePlatform.DIRECT, sourceId=prefix,
+                    license=License.MIT, tier=DataTier.CURATED),
+            Learner(id=prefix, source=SourcePlatform.DIRECT, sourceUserId=prefix),
+            *[EvalSet(id=identifier, role=EvalSetRole.GOLD, randomSeed=1,
+                      scriptGitSha="test", manifest={}) for identifier in (set_id, empty_id)],
+        ])
+        setup.flush()
+        codes = {}
+        for index, identifier in enumerate([*identifiers, outside_id]):
+            if index < 12:
+                language = Language.CPP
+                code = 'int main() {\n    f();\n  wrong();\n}\n'
+                if index == 0:
+                    code = 'int main() {\n    f(); // ??? \ufffd\n  wrong();\n  another();\n}\n'
+            elif index == 12:
+                language = Language.CPP
+                code = 'void f() {\n    f();\n}\nvoid g() {\n    g();\n}\nvoid h() {\n   h();\n}\nvoid i() {\n    i();\n}\n'
+            elif index == 13:
+                language = Language.JAVA
+                code = 'class A {\n \tint x;\n}\n'
+            else:
+                language = Language.PYTHON
+                code = 's = "??\ufffd"\n' if index == 14 else '# ?? \ufffd\ns = "??\ufffd"\n'
+            codes[identifier] = code
+            setup.add(Submission(
+                id=identifier, learnerId=prefix, problemId=prefix,
+                source=SourcePlatform.DIRECT, sourceSubmissionId=identifier,
+                originalLanguage=language, code=code,
+            ))
+            setup.flush()
+            if index < 15:
+                setup.add(EvalSetMember(
+                    evalSetId=set_id, submissionId=identifier,
+                    langGroup={Language.CPP: "C_CPP", Language.JAVA: "JAVA", Language.PYTHON: "PYTHON"}[language],
+                    statusGroup="AC", codeSizeTercile=1, errorPosition="T1",
+                ))
+        setup.commit()
+    try:
+        yield SimpleNamespace(set_id=set_id, empty_id=empty_id,
+                              identifiers=identifiers, outside_id=outside_id, codes=codes)
+    finally:
+        db.session.remove()
+        with Session(db.engine) as cleanup:
+            cleanup.execute(delete(EvalSet).where(EvalSet.id.in_([set_id, empty_id])))
+            cleanup.execute(delete(Submission).where(Submission.id.in_(codes)))
+            cleanup.execute(delete(Learner).where(Learner.id == prefix))
+            cleanup.execute(delete(Problem).where(Problem.id == prefix))
+            cleanup.commit()
 
 
 @pytest.fixture

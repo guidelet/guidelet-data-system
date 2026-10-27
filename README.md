@@ -19,6 +19,18 @@ Khi container app đang chạy, PowerShell có thể dùng `./scripts/dev/verify
 Fixture tích hợp tạo DB test riêng và dùng migration thật, không dùng SQLite.
 Các kiểm tra schema trên DB rỗng phải dùng DB riêng, không reset DB đang chấm.
 
+Audit thụt lề và dấu hiệu hỏng encoding của chú thích dùng transaction READ ONLY:
+
+```sh
+flask scoring-audit-indentation --set EvalSetId --out _review/indentation-audit --check-encoding SubmissionId1 --check-encoding SubmissionId2
+```
+
+Thay các id ví dụ bằng id chính xác trong DB; `--check-encoding` cũng nhận danh
+sách phân cách bằng dấu phẩy và có thể bỏ qua. Thư mục đầu ra chứa
+`indentation-audit.json` và `indentation-audit.md`, gồm thống kê bài theo ngôn ngữ/
+kind, 10 bài nhiều phát hiện nhất và dòng minh họa. Đây là gợi ý cho người chấm,
+không tự chấm điểm hoặc sửa dữ liệu.
+
 Các entrypoint pipeline giữ nguyên, hỗ trợ `python -m` và chạy file trực tiếp:
 
 ```sh

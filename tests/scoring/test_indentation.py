@@ -95,3 +95,40 @@ def test_multiline_preprocessor_and_block_comment():
 def test_switch_styles_cannot_be_mixed_across_switches():
     code = 'switch (x) {\ncase 1:\n    f();\n}\nswitch (y) {\n    case 2:\n        g();\n}\n'
     assert any(f.line == 6 and f.kind == 'DEPTH' for f in analyze_indentation(code, 'CPP'))
+
+
+def test_cpp_stream_operator_at_start_of_continuation():
+    code = 'int main() {\n    cout << v[0]\n         << endl;\n}\n'
+    assert analyze_indentation(code, 'CPP') == []
+
+
+def test_new_continuation_rule_still_reports_mixed_prefix():
+    code = 'int main() {\n    cout << v[0]\n \t<< endl;\n}\n'
+    assert [(finding.line, finding.kind) for finding in analyze_indentation(code, 'CPP')] == [(3, 'MIXED')]
+
+
+@pytest.mark.parametrize('language', ['C', 'CPP', 'JAVA'])
+@pytest.mark.parametrize('expression', [
+    'x = a\n       + b;',
+    'x = a\n       && b;',
+    'x = a\n       || b;',
+    'x = condition\n       ? a\n       : b;',
+])
+def test_leading_operators_are_continuations(language, expression):
+    # Three genuine increases infer unit=4; continuation alignment must not
+    # influence that distribution or acquire UNIT/DEPTH findings.
+    code = 'void a() {\n    f();\n}\nvoid b() {\n    f();\n}\nvoid c() {\n    f();\n}\n'
+    code += 'void main() {\n    ' + expression + '\n}\n'
+    assert analyze_indentation(code, language) == []
+
+
+def test_java_method_chaining_continuations():
+    code = 'class A {\n    void f() {\n        String s = builder\n             .append(a)\n             .append(b)\n             .toString();\n    }\n}\n'
+    assert analyze_indentation(code, 'JAVA') == []
+
+
+@pytest.mark.parametrize('language', ['C', 'CPP', 'JAVA'])
+def test_continuation_uses_previous_code_ignoring_comments_and_preprocessor(language):
+    code = 'int main() {\n    x = a // trailing comment\n\n    // ignored ;\n#define X 1\n       + b;\n  wrong();\n}\n'
+    result = analyze_indentation(code, language)
+    assert [(finding.line, finding.kind) for finding in result] == [(7, 'DEPTH')]

@@ -1,6 +1,7 @@
 """Existing scoring records and source endpoints through real authenticated routes."""
 
 import re
+from datetime import UTC, datetime
 
 import pytest
 from scoring_helpers import login, score_form, score_path, token
@@ -10,6 +11,7 @@ from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine
 from app.models.types import EvalSetRole
 from app.models.warehouse import Submission
+from app.scoring import service as scoring_service
 from app.scoring.service import effective_records, save_score
 
 
@@ -109,9 +111,17 @@ def test_original_endpoint_preserves_utf8_bytes_and_membership(web, code):
 
 
 @pytest.mark.parametrize("role", [EvalSetRole.CALA, EvalSetRole.CAL0])
-def test_old_quick_notes_reopen_and_csv_is_unchanged(web, role):
+def test_old_quick_notes_reopen_and_csv_is_unchanged(web, role, monkeypatch):
     from app.scoring.export import export_scores_csv
 
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 10, 27, 12, tzinfo=UTC).astimezone(tz)
+
+    # Saving intentionally updates scoredAt. Freeze it so the byte comparison
+    # tests note/CSV preservation independently of crossing a clock second.
+    monkeypatch.setattr(scoring_service, "datetime", FixedDateTime)
     notes = 'Nhận xét CAL-A cũ, "giữ nguyên"\n日本語'
     web.session.get(EvalSet, web.set_id).role = role
     form = score_form(freeNotes=notes)

@@ -1,7 +1,6 @@
 
 from __future__ import annotations
 
-import random
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta, timezone
@@ -17,6 +16,7 @@ from app.models.calibration import (
 from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.types import EvalSetRole, NaReason, ScorerType
+from app.scoring.indentation import analyze_indentation
 from app.scoring.repository import ScoringRepository
 from app.scoring.schemas import (
     IndentationHints,
@@ -72,14 +72,6 @@ def validate_rater(rater_id: str) -> None:
 
 def code_lines(code: str) -> list[str]:
     return code.splitlines()
-
-
-def shuffled_submission_ids(session: Session, eval_set_id: str, rater_id: str) -> list[str]:
-    """Legacy reproducible ordering API; the scoring UI uses ordered_submission_ids."""
-    validate_rater(rater_id)
-    identifiers = sorted(ScoringRepository(session).member_ids(eval_set_id))
-    random.Random(f"{eval_set_id}:{rater_id}").shuffle(identifiers)
-    return identifiers
 
 
 def ordered_submission_ids(session: Session, eval_set_id: str, rater_id: str) -> list[str]:
@@ -416,8 +408,6 @@ def commit_submission(session: Session, eval_set_id: str, rater_id: str) -> int:
 
 def indentation_hints(code: str, language: object) -> IndentationHints:
     """Advisory view data only; never used when validating or saving scores."""
-    from app.scoring.indentation import analyze_indentation
-
     grouped = {}
     for finding in analyze_indentation(code, language):
         grouped.setdefault(finding.line, []).append(finding.message)
