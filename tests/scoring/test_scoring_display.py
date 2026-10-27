@@ -173,7 +173,7 @@ def test_merged_rubric_matches_markdown_source_and_rendered_text():
         if criterion != "B1":
             assert data["na"] == "Luôn phải cho điểm"
             assert "Luôn phải cho điểm." in source
-            assert '<p class="criterion-na">Luôn phải cho điểm.</p>' in criterion_block
+            assert f'<p class="criterion-na">{data["na"]}</p>' in criterion_block
             assert 'value="NOT_APPLICABLE_BY_RUBRIC"' not in criterion_block
 
 
@@ -185,13 +185,13 @@ def test_short_radio_labels_and_no_legacy_rule_codes():
     assert "rubric-rule" not in page
     labels = re.findall(r'<label class="choice"[^>]*>(.*?)</label>', page, re.S)
     assert len(labels) == 13
-    assert [text(label).strip() for label in labels] == [
-        *[f"Mức {level}" for level in [1, 2, 3, 4]],
-        "N/A",
-        *[f"Mức {level}" for level in [1, 2, 3, 4]],
-        *[f"Mức {level}" for level in [1, 2, 3, 4]],
+    assert [text(re.search(r'<span class="level-key">(.*?)</span>', label, re.S)[1]).strip() for label in labels] == [
+        *[str(level) for level in [1, 2, 3, 4]],
+        "N",
+        *[str(level) for level in [1, 2, 3, 4]],
+        *[str(level) for level in [1, 2, 3, 4]],
     ]
-    assert all("level-description" not in label for label in labels)
+    assert all("level-description" in label for label in labels)
     template = (
         Path(__file__).parents[2] / "app/scoring/templates/scoring/score.html"
     ).read_text(encoding="utf-8")

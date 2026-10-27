@@ -40,6 +40,7 @@ from app.scoring.service import (
     previous_experience,
     saved_form,
     score_subject,
+    scoring_navigation,
     set_summaries,
     submission_summaries,
 )
@@ -250,6 +251,7 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         eval_set=eval_set,
         submission=submission,
         problem=problem,
+        navigation=scoring_navigation(db.session, eval_set_id, submission_id, rater),
         previous_problem=session.get("scoring_previous_problem"),
         highlighted=highlighted_code(submission.code, submission.originalLanguage),
         hints=indentation_hints(submission.code, submission.originalLanguage),

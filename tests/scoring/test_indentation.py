@@ -132,3 +132,20 @@ def test_continuation_uses_previous_code_ignoring_comments_and_preprocessor(lang
     code = 'int main() {\n    x = a // trailing comment\n\n    // ignored ;\n#define X 1\n       + b;\n  wrong();\n}\n'
     result = analyze_indentation(code, language)
     assert [(finding.line, finding.kind) for finding in result] == [(7, 'DEPTH')]
+
+
+@pytest.mark.parametrize("language", ["C", "CPP", "JAVA"])
+def test_allman_function_and_control_opening_braces(language):
+    code = 'int main(int argc, const char * argv[])\n\n{\n    int a;\n    if (argc)\n    {\n        a = 1;\n    }\n    return 0;\n}\n'
+    assert analyze_indentation(code, language) == []
+    bad = code.replace('\n{\n', '\n  {\n', 1)
+    assert any(f.line == 3 and f.kind == 'DEPTH' for f in analyze_indentation(bad, language))
+
+
+@pytest.mark.parametrize("language", ["C", "CPP", "JAVA"])
+def test_tabs_in_space_file_only_report_mixed(language):
+    code = 'int main() {\n  int x;\n  if (x) {\n    f();\n  }\n\tswitch (x) {\n\tcase 1:\n\t\tf();\n\t}\n  if (x) {\n    f();\n  }\n}\n'
+    findings = analyze_indentation(code, language)
+    for line in [6,7,8,9]:
+        assert [(f.line, f.kind) for f in findings if f.line == line] == [(line, 'MIXED')]
+    assert not any(f.kind in {'UNIT', 'DEPTH'} for f in findings)
