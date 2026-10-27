@@ -8,13 +8,13 @@ from unittest.mock import patch
 import duckdb
 import pytest
 
-from pipelines.codenet.rl_snapshot import (
+from pipelines.codenet.rl_snapshot import main
+from pipelines.codenet.snapshot import (
     SALT,
     SnapshotError,
     build_snapshot,
     code_hash,
     file_sha256,
-    main,
     user_split,
 )
 
@@ -375,7 +375,7 @@ def test_copy_failure_does_not_publish_output(tmp_path):
 
     failing_connection = FailSecondCopy()
     with patch(
-        "pipelines.codenet.rl_snapshot.duckdb.connect",
+        "pipelines.codenet.snapshot.duckdb.connect",
         return_value=failing_connection,
     ):
         with pytest.raises(duckdb.IOException, match="injected COPY failure"):
@@ -420,7 +420,7 @@ def test_memory_limit_cli_sets_duckdb_and_manifest(tmp_path):
         ]
         with patch.object(sys, "argv", arguments):
             with patch(
-                "pipelines.codenet.rl_snapshot.duckdb.connect",
+                "pipelines.codenet.snapshot.duckdb.connect",
                 side_effect=RecordSettings,
             ):
                 assert main() == 0

@@ -12,7 +12,8 @@ from app.scoring.service import (
     effective_records,
     save_score,
 )
-from pipelines.calibration.kappa import COLUMNS, main
+from pipelines.calibration.kappa import main
+from pipelines.calibration.schemas import COLUMNS
 
 web = test_scoring_web.web
 
