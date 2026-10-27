@@ -41,6 +41,13 @@
     .source-scroll { display: flex; overflow: auto; margin-top: 16px; background: #ffffff; }
     .source-scroll pre { margin: 0; padding: 12px; white-space: pre; tab-size: 4; font: 14px/1.5 ui-monospace, monospace; }
     .line-numbers { color: #526071; border-right: 1px solid #9aa9bd; user-select: none; text-align: right; }
+    .line-number { padding: 0 4px; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; }
+    .indentation-finding { background: #fff0bd; color: #754c00; }
+    .hints-hidden .indentation-finding { background: transparent; color: inherit; }
+    .hints-hidden .finding-marker { visibility: hidden; }
+    .line-number:focus-visible { outline: 2px solid #174fa8; }
+    .problem-heading { font-size: 1.3rem; color: #174fa8; border-bottom: 2px solid #174fa8; padding-bottom: 12px; }
+    .new-problem { display: inline-block; padding: 4px 12px; background: #fff0bd; color: #754c00; border: 1px solid #ad7d12; border-radius: 4px; font-weight: bold; }
     .source-code { flex: 1; color: #172033; }
     .global-rules { padding: 12px; background: #fff6d8; border: 1px solid #ad7d12; }
     .global-rules summary { cursor: pointer; font-weight: bold; }

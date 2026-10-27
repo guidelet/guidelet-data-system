@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import re
 from pathlib import Path
 
 from markupsafe import Markup
@@ -48,5 +47,6 @@ def highlighted_code(code: str, language: object) -> Markup:
 
 
 def mixed_indentation(code: str) -> bool:
-    prefixes = re.findall(r"^[ \t]+", code, re.MULTILINE)
-    return any("\t" in p for p in prefixes) and any(" " in p for p in prefixes)
+    from app.scoring.indentation import analyze_indentation
+
+    return any(f.kind == "MIXED" for f in analyze_indentation(code, "unknown"))

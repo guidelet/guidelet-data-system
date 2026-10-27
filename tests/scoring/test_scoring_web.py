@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from scoring_helpers import login, open_rubric, score_form, score_path, token
+from scoring_helpers import login, score_form, score_path, token
 from sqlalchemy import select
 from werkzeug.security import check_password_hash
 
@@ -109,11 +109,11 @@ def test_all_current_posts_require_csrf(web):
     assert effective_records(web.session, web.set_id, "hau") == {}
 
 
-def test_notes_gate_and_saved_score(web):
+def test_immediate_rubric_and_saved_score(web):
     login(web)
     response = web.client.get(score_path(web))
     html = response.get_data(as_text=True)
-    assert 'name="B1_level"' not in html
+    assert 'name="B1_level"' in html
     assert "R10:" not in html
     assert "PRIVATE_VERDICT_MARKER" not in html
     assert "    print(x)" in html
@@ -121,20 +121,11 @@ def test_notes_gate_and_saved_score(web):
     assert "&lt;script&gt;" in html
     assert "<script>alert(" not in html
 
-    assert web.client.post(score_path(web), data={
-        "action": "save",
-        "csrf_token": token(web.client),
-        **score_form(),
-    }).status_code == 409
-
-    assert open_rubric(web).status_code == 302
-    assert effective_records(web.session, web.set_id, "hau") == {}
-    html = web.client.get(score_path(web)).get_data(as_text=True)
-    assert 'name="B1_level"' in html
     assert "Barem v1.1-merged" in html
     assert "Cách xét B1" in html
-    assert "R10:" not in html
-    assert "Initial private notes" in html
+    assert "Nhận xét nhanh" in html
+    assert "Mở barem" not in html
+    assert effective_records(web.session, web.set_id, "hau") == {}
 
     response = web.client.post(score_path(web), data={
         "action": "save",
@@ -146,6 +137,7 @@ def test_notes_gate_and_saved_score(web):
         web.session, web.set_id, "hau"
     )[web.identifiers[0]]
     assert record.freeNotes == "Initial private notes"
+    assert "Initial private notes" in web.client.get(score_path(web)).get_data(as_text=True)
     assert len(web.session.scalars(
         select(CriterionScore).where(
             CriterionScore.qualityScoreId == quality.id
@@ -153,25 +145,29 @@ def test_notes_gate_and_saved_score(web):
     ).all()) == 4
 
     # A new article receives this rater's previous experience.
-    open_rubric(web, index=1)
     html = web.client.get(score_path(web, 1)).get_data(as_text=True)
     assert 'value="5 years"' in html
 
 
-def test_notes_drafts_are_scoped_to_article(web):
+def test_empty_quick_notes_save_without_gate(web):
     login(web)
-    open_rubric(web, notes="Article zero draft")
-    assert "Article zero draft" in web.client.get(
-        score_path(web)
-    ).get_data(as_text=True)
-    html = web.client.get(score_path(web, 1)).get_data(as_text=True)
-    assert "Article zero draft" not in html
-    assert 'name="B1_level"' not in html
+    response = web.client.post(score_path(web), data={
+        "action": "save", "csrf_token": token(web.client),
+        **score_form(freeNotes=""),
+    })
+    assert response.status_code == 302
+    record, _ = effective_records(web.session, web.set_id, "hau")[web.identifiers[0]]
+    assert record.freeNotes is None
+    assert 'name="B1_level"' in web.client.get(score_path(web, 1)).get_data(as_text=True)
+    assert web.client.post(score_path(web), data={
+        "action": "open", "csrf_token": token(web.client),
+    }).status_code == 400
+    with web.client.session_transaction() as state:
+        assert "scoring_drafts" not in state
 
 
 def test_invalid_score_preserves_form_without_writes(web):
     login(web)
-    open_rubric(web)
     response = web.client.post(score_path(web), data={
         "action": "next",
         "csrf_token": token(web.client),
@@ -200,7 +196,7 @@ def test_other_rater_gets_own_blank_form(web):
     assert "HAU_PRIVATE_NOTES" not in html
     assert "HAU_PRIVATE_RATIONALE" not in html
     assert record.id not in html
-    assert 'name="B1_level"' not in html
+    assert 'name="B1_level"' in html
     html = web.client.get(
         f"/score/{web.set_id}/"
     ).get_data(as_text=True)
@@ -238,13 +234,12 @@ def test_after_submission_save_creates_correction(web):
     )
 
 
-def test_save_and_next_follows_rater_shuffle(web):
-    from app.scoring.service import shuffled_submission_ids
+def test_save_and_next_follows_problem_order(web):
+    from app.scoring.service import ordered_submission_ids
 
     login(web)
-    order = shuffled_submission_ids(web.session, web.set_id, "hau")
+    order = ordered_submission_ids(web.session, web.set_id, "hau")
     first_index = web.identifiers.index(order[0])
-    open_rubric(web, index=first_index)
     response = web.client.post(score_path(web, first_index), data={
         "action": "next",
         "csrf_token": token(web.client),

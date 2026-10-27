@@ -23,6 +23,45 @@ SEEDS = ROOT / "seeds"
 
 
 @pytest.fixture
+def problem_queue(web):
+    """Several languages and problems inserted out of scoring order."""
+    first = web.session.get(Submission, web.identifiers[0])
+    problem = web.session.get(Problem, first.problemId)
+    second_id = problem.id + "-z"
+    web.session.add(Problem(
+        id=second_id, title="Second problem", statement="<p>Second</p>",
+        sourcePlatform=SourcePlatform.DIRECT, sourceId=second_id,
+        license=License.MIT, tier=DataTier.CURATED,
+    ))
+    web.session.flush()
+    extra = []
+    for suffix, language, problem_id in [
+        ("zz-c", Language.C, problem.id),
+        ("aa-c", Language.C, problem.id),
+        ("java", Language.JAVA, problem.id),
+        ("second-cpp", Language.CPP, second_id),
+    ]:
+        identifier = web.set_id + suffix
+        extra.append(identifier)
+        web.session.add(Submission(
+            id=identifier, learnerId=first.learnerId, problemId=problem_id,
+            source=SourcePlatform.DIRECT, sourceSubmissionId=identifier,
+            originalLanguage=language, code="int x;\nint y;\n",
+        ))
+        web.session.flush()
+        web.session.add(EvalSetMember(
+            evalSetId=web.set_id, submissionId=identifier,
+            langGroup="JAVA" if language == Language.JAVA else "C_CPP",
+            statusGroup="AC", codeSizeTercile=1, errorPosition="T1",
+        ))
+    web.session.commit()
+    return SimpleNamespace(
+        web=web, expected=[extra[1], extra[0], extra[2], *web.identifiers, extra[3]],
+        first_problem=problem.id, second_problem=second_id,
+    )
+
+
+@pytest.fixture
 def web(app, monkeypatch, transaction_connection):
     users = {
         name: generate_password_hash(

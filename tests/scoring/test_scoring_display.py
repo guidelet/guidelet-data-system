@@ -11,6 +11,7 @@ from flask import Flask, render_template
 
 from app.scoring.display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
 from app.scoring.routes import scoring
+from app.scoring.service import indentation_hints
 
 SOURCE = (Path(__file__).parents[1] / "fixtures/barem_v1_1_merged.md").read_text(
     encoding="utf-8"
@@ -33,7 +34,7 @@ def text(markup):
 
 
 def render_screen(
-    code="\n    print(1)\n\n", language="PYTHON", opened=True, values=None
+    code="\n    print(1)\n\n", language="PYTHON", values=None, previous_problem=None
 ):
     app = Flask(
         __name__, template_folder=str(Path(__file__).parents[2] / "app/scoring/templates")
@@ -47,13 +48,13 @@ def render_screen(
             submission=SimpleNamespace(
                 id="sample", code=code, originalLanguage=SimpleNamespace(value=language)
             ),
-            problem=SimpleNamespace(title="Sample", statement="<p>Task</p>"),
+            problem=SimpleNamespace(id="sample-problem", title="Sample", statement="<p>Task</p>"),
             highlighted=highlighted_code(code, language),
-            mixed_indent=mixed_indentation(code),
+            hints=indentation_hints(code, language),
             line_numbers=range(1, code.count("\n") + 2),
             rubric=RUBRIC,
             highlight_css=FORMATTER.get_style_defs(".source-code"),
-            opened=opened,
+            previous_problem=previous_problem,
             values=values or {},
             submitted=False,
             error=None,
@@ -198,10 +199,10 @@ def test_short_radio_labels_and_no_legacy_rule_codes():
     assert "scoring/rubric.html" not in template
 
 
-def test_notes_gate_still_hides_rubric():
-    page = render_screen(opened=False)
+def test_rubric_is_always_visible():
+    page = render_screen()
     assert "data-rule=" not in page
-    assert 'name="B1_level"' not in page
+    assert 'name="B1_level"' in page
 
 
 def test_kappa_matches_pre_g2a_report(tmp_path):

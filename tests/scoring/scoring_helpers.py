@@ -18,14 +18,6 @@ def score_path(web, index=0):
     return f"/score/{web.set_id}/{web.identifiers[index]}"
 
 
-def open_rubric(web, index=0, notes="Initial private notes"):
-    return web.client.post(score_path(web, index), data={
-        "action": "open",
-        "freeNotes": notes,
-        "csrf_token": token(web.client),
-    })
-
-
 def score_form(**changes):
     return {
         "B1_level": "3",

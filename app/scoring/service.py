@@ -18,7 +18,12 @@ from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.types import EvalSetRole, NaReason, ScorerType
 from app.scoring.repository import ScoringRepository
-from app.scoring.schemas import ScoreSubject, SetSummary, SubmissionSummary
+from app.scoring.schemas import (
+    IndentationHints,
+    ScoreSubject,
+    SetSummary,
+    SubmissionSummary,
+)
 
 LOCAL_TIMEZONE = timezone(timedelta(hours=7))
 RATERS = frozenset({"hau", "khoi"})
@@ -70,10 +75,21 @@ def code_lines(code: str) -> list[str]:
 
 
 def shuffled_submission_ids(session: Session, eval_set_id: str, rater_id: str) -> list[str]:
+    """Legacy reproducible ordering API; the scoring UI uses ordered_submission_ids."""
     validate_rater(rater_id)
     identifiers = sorted(ScoringRepository(session).member_ids(eval_set_id))
     random.Random(f"{eval_set_id}:{rater_id}").shuffle(identifiers)
     return identifiers
+
+
+def ordered_submission_ids(session: Session, eval_set_id: str, rater_id: str) -> list[str]:
+    """Read each problem once: problem, language value, submission identifier."""
+    validate_rater(rater_id)
+    repository = ScoringRepository(session)
+    members = repository.submissions(repository.member_ids(eval_set_id))
+    return [item.id for item in sorted(
+        members, key=lambda item: (item.problemId, item.originalLanguage.value, item.id)
+    )]
 
 def own_records(session: Session, eval_set_id: str, rater_id: str) -> list[tuple[CalibrationRecord, QualityScore]]:
     validate_rater(rater_id)
@@ -377,7 +393,7 @@ def set_summaries(session: Session, rater_id: str) -> list[SetSummary]:
 
 
 def submission_summaries(session: Session, eval_set_id: str, rater_id: str) -> list[SubmissionSummary]:
-    identifiers = shuffled_submission_ids(session, eval_set_id, rater_id)
+    identifiers = ordered_submission_ids(session, eval_set_id, rater_id)
     own = effective_records(session, eval_set_id, rater_id)
     submissions = {item.id: item for item in ScoringRepository(session).submissions(identifiers)}
     rows = []
@@ -396,3 +412,13 @@ def commit_score(session: Session, eval_set_id: str, submission_id: str, rater_i
 def commit_submission(session: Session, eval_set_id: str, rater_id: str) -> int:
     with UnitOfWork(session, mode="request"):
         return submit_set(session, eval_set_id, rater_id)
+
+
+def indentation_hints(code: str, language: object) -> IndentationHints:
+    """Advisory view data only; never used when validating or saving scores."""
+    from app.scoring.indentation import analyze_indentation
+
+    grouped = {}
+    for finding in analyze_indentation(code, language):
+        grouped.setdefault(finding.line, []).append(finding.message)
+    return IndentationHints({line: "; ".join(messages) for line, messages in grouped.items()})

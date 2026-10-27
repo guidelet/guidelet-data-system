@@ -1,5 +1,6 @@
 {% extends "scoring/base.html" %}
 {% block content %}
+{% set findings = hints.by_line %}
 <p><a href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id) }}">← {{ eval_set.id }}</a></p>
 <h1>{{ submission.id }}</h1>
 {% if submitted %}
@@ -12,6 +13,10 @@
 <div class="scoring-layout">
 <div class="source-column">
   <section class="panel">
+    <h2 class="problem-heading">{{ problem.id }} · {{ problem.title }}</h2>
+    {% if previous_problem and previous_problem.set == eval_set.id and previous_problem.problem != problem.id %}
+    <p class="new-problem" role="status">Đề mới</p>
+    {% endif %}
     <details><summary>{{ problem.title }} · Xem đề</summary>
     <iframe sandbox srcdoc="{{ problem.statement }}" title="Nội dung đề"></iframe></details>
     <h2>Mã nguồn · {{ submission.originalLanguage.value }}</h2>
@@ -19,27 +24,21 @@
       <button type="button" id="whitespace-toggle" aria-pressed="false">Hiện khoảng trắng</button>
       <a target="_blank" rel="noopener" href="{{ url_for('scoring.original_code', eval_set_id=eval_set.id, submission_id=submission.id) }}">Xem bản gốc</a>
     </div>
-    {% if mixed_indent %}<p class="notice">Thụt lề trộn: file có cả tab và dấu cách ở đầu dòng.</p>{% endif %}
+    <p>Gợi ý: {{ hints.count }} dòng nghi thụt lề không nhất quán. Người chấm tự quyết định.
+      <button type="button" id="indentation-toggle" aria-pressed="true">Đánh dấu thụt lề</button></p>
+    {% if 0 in findings %}<p class="notice">{{ findings[0] }}</p>{% endif %}
+    <p id="evidence-target" role="status">Bấm số dòng để thêm bằng chứng vào B1; Shift + bấm để thêm khoảng.</p>
     <div class="source-scroll">
-      <pre class="line-numbers" aria-hidden="true">{% for number in line_numbers %}{{ number }}{{ '\n' }}{% endfor %}</pre>
+      <pre class="line-numbers">{% for number in line_numbers %}<button type="button" data-line="{{ number }}" class="line-number{% if number in findings %} indentation-finding{% endif %}" title="{{ findings.get(number, 'Thêm dòng bằng chứng') }}" aria-label="Dòng {{ number }}: {{ findings.get(number, 'Thêm bằng chứng') }}">{{ number }}{% if number in findings %}<span class="finding-marker"> !</span>{% endif %}</button>{{ '\n' }}{% endfor %}</pre>
       <pre class="source-code" id="source-code" data-original="{{ submission.code }}"><span></span>{{ highlighted }}</pre>
     </div>
+    <p id="indentation-message" role="status"></p>
+    <label class="field">Nhận xét nhanh (không bắt buộc)
+      <textarea name="freeNotes" form="score-form">{{ values.get('freeNotes', '') }}</textarea>
+    </label>
   </section>
 </div>
 <aside id="scoring-controls" class="scoring-controls">
-{% if not opened %}
-<section class="panel">
-  <h2>Bước 1 — Nhận xét tự do</h2>
-  <p>Ghi nhận xét trước khi xem barem.</p>
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="field">Nhận xét tự do
-      <textarea name="freeNotes">{{ values.get('freeNotes', '') }}</textarea>
-    </label>
-    <button type="submit" name="action" value="open">Mở barem</button>
-  </form>
-</section>
-{% else %}
 <section class="panel">
     <h2>Barem {{ rubric.version }}</h2>
     <p>{{ rubric.legend }}</p>
@@ -47,14 +46,12 @@
       <summary>Quy tắc chung</summary>
       <ol>{% for rule in rubric.global_rules %}<li>{{ rule }}</li>{% endfor %}</ol>
     </details>
-    <h2>Bước 2 — Chấm điểm</h2>
-    <form method="post">
+    <h2>Chấm điểm</h2>
+    <p class="shortcut-help">Phím 1–4: chọn mức và chuyển tiêu chí. Phím N: N/A ở B1. Phím tắt chỉ hoạt động ngoài ô nhập văn bản.</p>
+    <form method="post" id="score-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label class="field">Nhận xét tự do đã ghi trước khi xem barem
-        <textarea name="freeNotes" readonly>{{ values.get('freeNotes', '') }}</textarea>
-      </label>
       {% for criterion in ['B1', 'B2', 'B3'] %}
-      <details class="criterion" open>
+      <details class="criterion" data-criterion="{{ criterion }}" open>
       <summary>{{ rubric.criteria[criterion].title }}</summary>
       <fieldset>
         <legend>{{ criterion }}</legend>
@@ -110,7 +107,6 @@
       </div>
     </form>
   </section>
-{% endif %}
 </aside>
 </div>
 <script src="{{ url_for('static', filename='scoring.js') }}" defer></script>
