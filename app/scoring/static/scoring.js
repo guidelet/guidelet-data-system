@@ -32,3 +32,82 @@ document.addEventListener("invalid", event => {
   const criterion = event.target.closest("details.criterion");
   if (criterion) criterion.open = true;
 }, true);
+
+const hintToggle = document.getElementById("indentation-toggle");
+if (hintToggle) hintToggle.addEventListener("click", () => {
+  const enabled = hintToggle.getAttribute("aria-pressed") !== "true";
+  hintToggle.setAttribute("aria-pressed", String(enabled));
+  document.querySelector(".line-numbers").classList.toggle("hints-hidden", !enabled);
+});
+
+let activeCriterion = document.querySelector("details.criterion");
+let lastLine = null;
+const targetStatus = document.getElementById("evidence-target");
+function selectCriterion(details) {
+  activeCriterion = details;
+  if (targetStatus) targetStatus.textContent = `Đang thêm bằng chứng vào ${details.dataset.criterion}. Shift + bấm số dòng để thêm khoảng.`;
+}
+document.querySelectorAll("details.criterion").forEach(details => {
+  details.addEventListener("focusin", () => selectCriterion(details));
+  details.querySelector("summary").addEventListener("click", () => selectCriterion(details));
+});
+document.querySelectorAll("[data-line]").forEach(button => {
+  button.addEventListener("focus", () => {
+    document.getElementById("indentation-message").textContent = button.classList.contains("indentation-finding") ? `Dòng ${button.dataset.line}: ${button.title}` : "";
+  });
+  button.addEventListener("click", event => {
+    if (!activeCriterion) return;
+    const input = activeCriterion.querySelector("input[name$='_evidence']");
+    const selected = new Set();
+    const parts = input.value.trim() ? input.value.split(",") : [];
+    for (const part of parts) {
+      const match = part.trim().match(/^(\d+)(?:\.\.(\d+))?$/);
+      if (!match || +match[1] < 1 || +(match[2] || match[1]) < +match[1] || +(match[2] || match[1]) > document.querySelectorAll("[data-line]").length) {
+        targetStatus.textContent = "Sửa định dạng bằng chứng hiện tại (ví dụ 12,15..18) trước khi thêm dòng.";
+        return;
+      }
+      for (let n = +match[1]; n <= +(match[2] || match[1]); n++) selected.add(n);
+    }
+    const line = +button.dataset.line;
+    const start = event.shiftKey && lastLine !== null ? Math.min(lastLine, line) : line;
+    const end = event.shiftKey && lastLine !== null ? Math.max(lastLine, line) : line;
+    for (let n = start; n <= end; n++) selected.add(n);
+    const sorted = [...selected].sort((a, b) => a - b);
+    const ranges = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const first = sorted[i];
+      let last = first;
+      while (sorted[i + 1] === last + 1) last = sorted[++i];
+      ranges.push(first === last ? String(first) : `${first}..${last}`);
+    }
+    input.value = ranges.join(",");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    lastLine = line;
+    activeCriterion.open = true;
+    selectCriterion(activeCriterion);
+  });
+});
+
+document.addEventListener("keydown", event => {
+  if (event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  const target = event.target;
+  if (target.closest("input:not([type='radio']):not([type='checkbox']):not([type='button']):not([type='submit']):not([type='reset']), textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox']")) return;
+  const key = event.key.toLowerCase();
+  if (!activeCriterion || !(/^[1-4]$/.test(key) || (key === "n" && activeCriterion.dataset.criterion === "B1"))) return;
+  const value = key === "n" ? "NOT_APPLICABLE_BY_RUBRIC" : key;
+  const radio = activeCriterion.querySelector(`input[type='radio'][value='${value}']`);
+  if (!radio) return;
+  event.preventDefault();
+  radio.checked = true;
+  radio.dispatchEvent(new Event("change", { bubbles: true }));
+  const criteria = [...document.querySelectorAll("details.criterion")];
+  const next = criteria[criteria.indexOf(activeCriterion) + 1];
+  if (next) {
+    next.open = true;
+    selectCriterion(next);
+    next.querySelector("summary").focus();
+  } else {
+    activeCriterion.open = true;
+    activeCriterion.querySelector("summary").focus();
+  }
+});

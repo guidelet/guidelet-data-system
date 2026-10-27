@@ -15,6 +15,10 @@ class ScoringRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
+    def read_only(self) -> None:
+        """Must be the first SQL in the caller-owned audit transaction."""
+        self.session.execute(text("SET TRANSACTION READ ONLY"))
+
     def eval_set(self, identifier: str) -> EvalSet | None:
         return self.session.get(EvalSet, identifier)
 

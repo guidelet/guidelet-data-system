@@ -1,13 +1,17 @@
 """Existing scoring records and source endpoints through real authenticated routes."""
 
 import re
+from datetime import UTC, datetime
 
 import pytest
 from scoring_helpers import login, score_form, score_path, token
 from sqlalchemy import select
 
+from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine
+from app.models.types import EvalSetRole
 from app.models.warehouse import Submission
+from app.scoring import service as scoring_service
 from app.scoring.service import effective_records, save_score
 
 
@@ -81,6 +85,7 @@ def test_saved_cala_scores_reopen_and_save_without_semantic_change(web, b1):
         "\n    print('á & <script>')\n\n",
         "\n\tprint(1)\n\n",
         "\n\tprint(1)\r\n    print(2)\r\n",
+        "# 日本語のコメント：入力を読む\nprint('こんにちは')\n",
     ],
 )
 def test_original_endpoint_preserves_utf8_bytes_and_membership(web, code):
@@ -103,3 +108,32 @@ def test_original_endpoint_preserves_utf8_bytes_and_membership(web, code):
     )
     assert submission.code == code
     assert effective_records(web.session, web.set_id, "hau") == {}
+
+
+@pytest.mark.parametrize("role", [EvalSetRole.CALA, EvalSetRole.CAL0])
+def test_old_quick_notes_reopen_and_csv_is_unchanged(web, role, monkeypatch):
+    from app.scoring.export import export_scores_csv
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 10, 27, 12, tzinfo=UTC).astimezone(tz)
+
+    # Saving intentionally updates scoredAt. Freeze it so the byte comparison
+    # tests note/CSV preservation independently of crossing a clock second.
+    monkeypatch.setattr(scoring_service, "datetime", FixedDateTime)
+    notes = 'Nhận xét CAL-A cũ, "giữ nguyên"\n日本語'
+    web.session.get(EvalSet, web.set_id).role = role
+    form = score_form(freeNotes=notes)
+    save_score(web.session, web.set_id, web.identifiers[0], "hau", form)
+    web.session.commit()
+    before = export_scores_csv(web.session, web.set_id, "hau", "hau")
+    login(web)
+    page = web.client.get(score_path(web)).get_data(as_text=True)
+    assert "Nhận xét CAL-A cũ" in page
+    assert "日本語" in page
+    assert 'form="score-form"' in page
+    assert web.client.post(score_path(web), data={
+        **form, "action": "save", "csrf_token": token(web.client),
+    }).status_code == 302
+    assert export_scores_csv(web.session, web.set_id, "hau", "hau") == before

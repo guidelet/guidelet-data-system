@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import re
 from pathlib import Path
 
 from markupsafe import Markup
@@ -14,6 +13,8 @@ from pygments.lexers.special import TextLexer
 from pygments.styles.default import DefaultStyle
 from pygments.token import Comment, Whitespace
 from pygments.util import ClassNotFound
+
+from app.scoring.indentation import analyze_indentation
 
 RUBRIC = json.loads(
     Path(__file__).with_name("scoring_rubric.json").read_text(encoding="utf-8")
@@ -48,5 +49,4 @@ def highlighted_code(code: str, language: object) -> Markup:
 
 
 def mixed_indentation(code: str) -> bool:
-    prefixes = re.findall(r"^[ \t]+", code, re.MULTILINE)
-    return any("\t" in p for p in prefixes) and any(" " in p for p in prefixes)
+    return any(f.kind == "MIXED" for f in analyze_indentation(code, "unknown"))

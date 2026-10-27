@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import io
-import json
 import secrets
 from hmac import compare_digest
 
@@ -22,7 +21,7 @@ from flask.typing import ResponseReturnValue
 from werkzeug.security import check_password_hash
 
 from app.extensions import db
-from app.scoring.display import FORMATTER, RUBRIC, highlighted_code, mixed_indentation
+from app.scoring.display import FORMATTER, RUBRIC, highlighted_code
 from app.scoring.export import (
     ExportForbidden,
     export_scores_csv,
@@ -36,11 +35,12 @@ from app.scoring.service import (
     commit_submission,
     effective_records,
     find_set,
+    indentation_hints,
+    ordered_submission_ids,
     previous_experience,
     saved_form,
     score_subject,
     set_summaries,
-    shuffled_submission_ids,
     submission_summaries,
 )
 
@@ -187,14 +187,6 @@ def export(eval_set_id: str, rater_id: str) -> ResponseReturnValue:
     )
 
 
-def _draft_key(eval_set_id, submission_id):
-    return json.dumps([eval_set_id, submission_id], ensure_ascii=True)
-
-
-
-
-
-
 @scoring.route(
     "/<eval_set_id>/<submission_id>",
     methods=["GET", "POST"],
@@ -210,31 +202,16 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
     current = effective_records(
         db.session, eval_set_id, rater
     ).get(submission_id)
-    key = _draft_key(eval_set_id, submission_id)
-    drafts = session.get("scoring_drafts", {})
-    opened = current is not None or key in drafts
     values = saved_form(db.session, current)
     if current is None:
-        values["freeNotes"] = drafts.get(key, "")
         values["raterExperience"] = previous_experience(db.session, rater)
     error = None
     status = 200
 
     if request.method == "POST":
         action = request.form.get("action")
-        if action == "open":
-            drafts = dict(drafts)
-            drafts[key] = request.form.get("freeNotes", "")
-            session["scoring_drafts"] = drafts
-            return redirect(url_for(
-                "scoring.score_submission",
-                eval_set_id=eval_set_id,
-                submission_id=submission_id,
-            ))
         if action not in ("save", "next"):
             abort(400, description="Thao tác không hợp lệ.")
-        if not opened:
-            abort(409, description="Cần lưu nhận xét và mở barem trước.")
 
         values = request.form.to_dict()
         try:
@@ -249,11 +226,11 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
             error = str(rejected)
             status = 400
         else:
-            drafts = dict(drafts)
-            drafts.pop(key, None)
-            session["scoring_drafts"] = drafts
+            session["scoring_previous_problem"] = {
+                "set": eval_set_id, "problem": submission.problemId,
+            }
             if action == "next":
-                identifiers = shuffled_submission_ids(
+                identifiers = ordered_submission_ids(
                     db.session, eval_set_id, rater
                 )
                 position = identifiers.index(submission_id) + 1
@@ -273,12 +250,12 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         eval_set=eval_set,
         submission=submission,
         problem=problem,
+        previous_problem=session.get("scoring_previous_problem"),
         highlighted=highlighted_code(submission.code, submission.originalLanguage),
-        mixed_indent=mixed_indentation(submission.code),
+        hints=indentation_hints(submission.code, submission.originalLanguage),
         line_numbers=range(1, submission.code.count("\n") + 2),
         rubric=RUBRIC,
         highlight_css=FORMATTER.get_style_defs(".source-code"),
-        opened=opened,
         values=values,
         submitted=current is not None and current[0].submittedAt is not None,
         error=error,

@@ -1,4 +1,3 @@
-import random
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,7 +18,6 @@ from app.scoring.service import (
     format_identifier,
     own_records,
     save_score,
-    shuffled_submission_ids,
     submit_set,
     weighted_total,
 )
@@ -263,21 +261,6 @@ def test_raters_have_independent_records(db_session, scoring_data):
         record.id
         for record, _ in own_records(db_session, eval_set, "khoi")
     ] == [khoi.id]
-
-
-def test_shuffle_matches_specification(db_session, scoring_data):
-    eval_set, identifiers = scoring_data
-    orders = {}
-    for rater in ("hau", "khoi"):
-        expected = sorted(identifiers)
-        random.Random(f"{eval_set}:{rater}").shuffle(expected)
-        actual = shuffled_submission_ids(db_session, eval_set, rater)
-        assert actual == expected
-        assert shuffled_submission_ids(
-            db_session, eval_set, rater
-        ) == actual
-        orders[rater] = actual
-    assert orders["hau"] != orders["khoi"]
 
 
 @pytest.mark.parametrize(
