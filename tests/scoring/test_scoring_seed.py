@@ -80,3 +80,20 @@ def test_seed_v11_preserves_v10_and_is_idempotent(db_session):
 
         with session.begin():
             assert _snapshot(session) == first
+
+
+def test_seed_v12_has_same_weights_and_preserves_previous_versions(db_session):
+    with Session(bind=db_session.connection(), join_transaction_mode="create_savepoint") as session:
+        load_seed(session, SEEDS)
+        with session.begin():
+            previous = _snapshot(session)
+            config = session.get(RubricConfig, "v1.2")
+            assert config.levelCount == 4
+            assert config.confidenceThreshold is None and config.gateThreshold is None
+            assert config.notes == "v1.1-merged + làm rõ ranh giới đặt tên B2/B3 (phương án A), chốt 27/10/2026"
+            weights = dict(session.execute(select(RubricWeight.criterionId, RubricWeight.weight).where(RubricWeight.rubricConfigId == "v1.2")).all())
+            assert weights == EXPECTED_WEIGHTS
+        load_seed(session, SEEDS)
+        with session.begin():
+            assert _snapshot(session) == previous
+            assert dict(session.execute(select(RubricWeight.criterionId, RubricWeight.weight).where(RubricWeight.rubricConfigId == "v1.2")).all()) == weights

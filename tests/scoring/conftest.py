@@ -25,6 +25,20 @@ SEEDS = ROOT / "seeds"
 
 
 @pytest.fixture
+def legacy_v11_score(monkeypatch):
+    """Construct historical test data, then restore the real current rubric."""
+    from app.scoring.rubric import RUBRIC
+    from app.scoring.service import save_score
+
+    def create(session, eval_set_id, submission_id, rater_id, form):
+        with monkeypatch.context() as previous:
+            previous.setitem(RUBRIC, "rubricConfigId", "v1.1")
+            return save_score(session, eval_set_id, submission_id, rater_id, form)
+
+    return create
+
+
+@pytest.fixture
 def indentation_audit_data(app):
     """Committed, isolated test corpus visible to a fresh READ ONLY transaction."""
     prefix = f"audit-{uuid4().hex}"

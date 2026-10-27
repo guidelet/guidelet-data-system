@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import io
-import json
-from pathlib import Path
 
 from markupsafe import Markup
 from pygments.formatters import HtmlFormatter
@@ -15,10 +13,7 @@ from pygments.token import Comment, Whitespace
 from pygments.util import ClassNotFound
 
 from app.scoring.indentation import analyze_indentation
-
-RUBRIC = json.loads(
-    Path(__file__).with_name("scoring_rubric.json").read_text(encoding="utf-8")
-)
+from app.scoring.rubric import RUBRIC as RUBRIC
 
 
 class ScoringStyle(DefaultStyle):

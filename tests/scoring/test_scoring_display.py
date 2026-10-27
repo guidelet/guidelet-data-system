@@ -1,4 +1,4 @@
-"""Presentation regressions against the frozen original v1.1 source."""
+"""Presentation regressions against the user-provided v1.2 source."""
 
 import html
 import re
@@ -13,7 +13,7 @@ from app.scoring.display import FORMATTER, RUBRIC, highlighted_code, mixed_inden
 from app.scoring.routes import scoring
 from app.scoring.service import indentation_hints
 
-SOURCE = (Path(__file__).parents[1] / "fixtures/barem_v1_1_merged.md").read_text(
+SOURCE = (Path(__file__).parents[1] / "fixtures/barem_v1_2.md").read_text(
     encoding="utf-8"
 )
 
@@ -119,11 +119,12 @@ def test_merged_rubric_matches_markdown_source_and_rendered_text():
     )
     rules = re.findall(r"^\d+\. (.+)$", general, re.M)
     assert RUBRIC["global_rules"] == rules
-    assert RUBRIC["version"] == "v1.1-merged"
+    assert RUBRIC["version"] == "v1.2"
+    assert RUBRIC["rubricConfigId"] == "v1.2"
     assert RUBRIC["legend"] == next(
         line for line in SOURCE.splitlines() if line.startswith("Mức:")
     )
-    assert set(RUBRIC) == {"version", "legend", "global_rules", "criteria"}
+    assert set(RUBRIC) == {"version", "rubricConfigId", "legend", "global_rules", "criteria"}
     page = render_screen()
     block = re.search(
         r'<details class="global-rules" open>(.*?)</details>', page, re.S
@@ -141,7 +142,7 @@ def test_merged_rubric_matches_markdown_source_and_rendered_text():
         # Inline code delimiters are Markdown formatting, not characters in rendered prose.
         rows = re.findall(r"^\| (4|3|2|1|N/A) \| (.*?) \|$", source, re.M)
         for level, description in rows:
-            expected = description.replace("`", "")
+            expected = description.replace("`", "").replace("\\~", "~")
             if level == "N/A":
                 assert data["na"] == expected
                 level_id = "na"

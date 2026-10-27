@@ -18,8 +18,10 @@ from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.types import EvalSetRole, NaReason, ScorerType
 from app.scoring.indentation import analyze_indentation
 from app.scoring.repository import ScoringRepository
+from app.scoring.rubric import RUBRIC
 from app.scoring.schemas import (
     IndentationHints,
+    RubricContext,
     ScoreSubject,
     ScoringNavigation,
     SetSummary,
@@ -28,7 +30,6 @@ from app.scoring.schemas import (
 
 LOCAL_TIMEZONE = timezone(timedelta(hours=7))
 RATERS = frozenset({"hau", "khoi"})
-RUBRIC_VERSION = "v1.1"
 CRITERIA = ("B1", "B2", "B3", "B4")
 ROLE_PHASE = {
     EvalSetRole.CALA: ("CAL-A", 1),
@@ -241,19 +242,20 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
             form, len(code_lines(submission.code))
         )
 
-        config, weights = ScoringRepository(session).rubric(RUBRIC_VERSION)
+        current = effective_records(
+            session, eval_set_id, rater_id
+        ).get(submission_id)
+        rubric_version = rubric_context(current).record_config_id
+        config, weights = ScoringRepository(session).rubric(rubric_version)
         if (
             config is None
             or config.levelCount != 4
             or set(weights) != set(CRITERIA)
         ):
             raise ScoringRejected(
-                "Chưa có đầy đủ barem v1.1; cần chạy seed load."
+                f"Chưa có đầy đủ barem {rubric_version}; cần chạy seed load."
             )
         total = weighted_total(scores, weights, config.levelCount)
-        current = effective_records(
-            session, eval_set_id, rater_id
-        ).get(submission_id)
         now = datetime.now(UTC)
 
         if current is not None and current[0].submittedAt is None:
@@ -269,7 +271,7 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
                 submissionId=submission_id,
                 scorerType=ScorerType.HUMAN,
                 scorerId=rater_id,
-                rubricConfigId=RUBRIC_VERSION,
+                rubricConfigId=rubric_version,
                 comparable=False,
                 scoredAt=now,
             )
@@ -301,7 +303,7 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
             CriterionScore(
                 qualityScoreId=quality.id,
                 criterionId=criterion,
-                rubricConfigId=RUBRIC_VERSION,
+                rubricConfigId=rubric_version,
                 score=scores[criterion],
                 naReason=reasons[criterion],
                 rationale=rationales[criterion],
@@ -428,3 +430,9 @@ def scoring_navigation(session: Session, eval_set_id: str, submission_id: str, r
         identifiers[index + 1] if index + 1 < len(identifiers) else None,
         next((identifier for identifier in following if identifier not in own), None),
     )
+
+
+def rubric_context(current: tuple[CalibrationRecord, QualityScore] | None) -> RubricContext:
+    """Existing records keep their config; only first scores use current JSON."""
+    version = RUBRIC["rubricConfigId"]
+    return RubricContext(version, current[1].rubricConfigId if current else version)

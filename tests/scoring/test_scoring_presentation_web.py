@@ -12,7 +12,7 @@ from app.models.label import CriterionScore, EvidenceLine
 from app.models.types import EvalSetRole
 from app.models.warehouse import Submission
 from app.scoring import service as scoring_service
-from app.scoring.service import effective_records, save_score
+from app.scoring.service import effective_records
 
 
 def snapshot(web):
@@ -46,7 +46,7 @@ def snapshot(web):
 
 
 @pytest.mark.parametrize("b1", ["1", "2", "3", "4", "NOT_APPLICABLE_BY_RUBRIC"])
-def test_saved_cala_scores_reopen_and_save_without_semantic_change(web, b1):
+def test_saved_cala_scores_reopen_and_save_without_semantic_change(web, b1, legacy_v11_score):
     form = score_form(
         B1_level=b1,
         B1_evidence="1",
@@ -57,7 +57,7 @@ def test_saved_cala_scores_reopen_and_save_without_semantic_change(web, b1):
         B3_level="4",
         B3_rationale="Original B3",
     )
-    save_score(web.session, web.set_id, web.identifiers[0], "hau", form)
+    legacy_v11_score(web.session, web.set_id, web.identifiers[0], "hau", form)
     web.session.commit()
     before = snapshot(web)
     login(web)
@@ -111,7 +111,7 @@ def test_original_endpoint_preserves_utf8_bytes_and_membership(web, code):
 
 
 @pytest.mark.parametrize("role", [EvalSetRole.CALA, EvalSetRole.CAL0])
-def test_old_quick_notes_reopen_and_csv_is_unchanged(web, role, monkeypatch):
+def test_old_quick_notes_reopen_and_csv_is_unchanged(web, role, monkeypatch, legacy_v11_score):
     from app.scoring.export import export_scores_csv
 
     class FixedDateTime(datetime):
@@ -125,7 +125,7 @@ def test_old_quick_notes_reopen_and_csv_is_unchanged(web, role, monkeypatch):
     notes = 'Nhận xét CAL-A cũ, "giữ nguyên"\n日本語'
     web.session.get(EvalSet, web.set_id).role = role
     form = score_form(freeNotes=notes)
-    save_score(web.session, web.set_id, web.identifiers[0], "hau", form)
+    legacy_v11_score(web.session, web.set_id, web.identifiers[0], "hau", form)
     web.session.commit()
     before = export_scores_csv(web.session, web.set_id, "hau", "hau")
     login(web)

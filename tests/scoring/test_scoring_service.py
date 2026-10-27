@@ -74,7 +74,7 @@ def test_save_score_and_weighted_total(db_session, scoring_data):
     # (2*1.5 + 3*1 + 4*0.5) / (4*1.5 + 4*1 + 4*0.5) = 8/12.
     assert quality.weightedTotal == pytest.approx(8 / 12)
     assert quality.comparable is False
-    assert quality.rubricConfigId == "v1.1"
+    assert quality.rubricConfigId == "v1.2"
     assert criteria["B4"].score is None
     assert criteria["B4"].naReason == NaReason.NO_TEST_DATA
     assert criteria["B1"].rationale == "Two responsibilities"
