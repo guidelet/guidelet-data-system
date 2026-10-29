@@ -11,3 +11,5 @@ Baseline module SHA-256: `7a4e33bbf274e00fbedd29fe928eb6f6cd485618b7842cbbe4fdeb
 The same existing save behavior is retained: saving an unsubmitted record updates `QualityScore.scoredAt`, while the CalibrationRecord identity/content, score values, evidence and rubric version remain unchanged. Saving after submission continues to create a correction, covered by the existing web tests.
 
 `barem_v1_2.md` records the user-provided barem v1.2 (28/10/2026): v1.1-merged with exactly two naming-boundary notes added first in B2/B3. Content tests remove Markdown backticks and the escaped tilde before comparison; no existing rubric or calibration fixture is rewritten.
+
+`barem_v1_2_inline.md` fixes the user-provided G2f mapping from each “Cách xét” idea to the visible scope or level note. Tests compare these added display fields character for character (ignoring Markdown delimiters) while `barem_v1_2.md` continues to verify the unchanged underlying v1.2 rubric.

@@ -2,7 +2,7 @@
 
 Configure SCORING_BROWSER_NODE, SCORING_BROWSER_PLAYWRIGHT (module directory),
 and SCORING_BROWSER_EXECUTABLE. CI without that runtime skips this test.
-Screenshots/logs stay under ignored _review/g2d/.
+Screenshots/logs stay under ignored _review/g2f/.
 """
 
 import os
@@ -32,7 +32,7 @@ def test_scoring_browser_real_http(web):
     env = {**os.environ, "SCORING_TEST_URL": f"http://127.0.0.1:{server.server_port}",
            "SCORING_TEST_SET": web.set_id, "SCORING_TEST_FIRST": web.identifiers[0],
            "SCORING_TEST_SECOND": web.identifiers[1], "SCORING_TEST_CODE": code,
-           "SCORING_TEST_OUT": str(root / "_review/g2d")}
+           "SCORING_TEST_OUT": str(root / "_review/g2f")}
     try:
         result = subprocess.run([os.environ[RUNTIME[0]], str(root / "tests/scoring/browser/scoring.cjs")],
                                 cwd=root, env=env, text=True, capture_output=True, timeout=120)

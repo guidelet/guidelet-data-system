@@ -122,7 +122,9 @@ def test_immediate_rubric_and_saved_score(web):
     assert "<script>alert(" not in html
 
     assert "Barem v1.2" in html
-    assert "Cách xét B1" in html
+    assert html.count('class="criterion-scope"') == 3
+    assert 'class="criterion-notes"' not in html
+    assert '<section class="drawer-criterion" data-criterion="B1">' in html
     assert "Nhận xét nhanh" in html
     assert "Mở barem" not in html
     assert effective_records(web.session, web.set_id, "hau") == {}

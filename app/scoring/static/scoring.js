@@ -48,7 +48,7 @@
   function validate(criterion) {
     const level = criterion.querySelector("input[type=radio]:checked")?.value;
     const lines = parseEvidence(evidence(criterion).value);
-    const message = !level && attempted ? "Chọn một mức cho tiêu chí này." : lines === null ? "Bằng chứng phải có dạng 12,15..18 và nằm trong số dòng của bài." : ["1","2"].includes(level) && !lines.size ? "Mức 1–2 phải có số dòng bằng chứng." : "";
+    const message = !level && attempted ? "Chọn một mức cho tiêu chí này." : lines === null ? "Bằng chứng phải có dạng 12,15..18 và nằm trong số dòng của bài." : ["1","2"].includes(level) && !lines.size ? "Mức 1–2 cần số dòng bằng chứng" : "";
     criterion.classList.toggle("invalid", Boolean(message));
     criterion.querySelector(".criterion-error").textContent = message;
     const step = document.querySelector(`[data-step="${criterion.dataset.criterion}"]`);
@@ -80,8 +80,6 @@
   }
   function picked(criterion) {
     validate(criterion); changed();
-    if (criteria.indexOf(criterion) < criteria.length-1) select(criteria[criteria.indexOf(criterion)+1],true);
-    else { select(criterion); form.querySelector('[name=action][value=next]').focus(); }
   }
   criteria.forEach(criterion => {
     const input = evidence(criterion); input.hidden = true;

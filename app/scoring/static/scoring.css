@@ -41,6 +41,7 @@ kbd { font:11px ui-monospace,monospace; border:1px solid #aab7c8; border-radius:
 .criterion-steps button.invalid { border:2px solid #b43125; color:#a12420; background:#fff0ee; }
 .criterion { margin-bottom:14px; }
 .criterion > summary { font-size:16px; padding:0; cursor:pointer; }
+.criterion-scope { background:#f0f5fb; padding:9px 10px; border-radius:5px; font-size:12px; line-height:1.5; margin:10px 0; }
 .criterion-help { display:block; margin:8px 0; padding:3px 8px; background:white; color:#174fa8; border-color:#b5c1d1; font-size:11px; }
 .criterion fieldset { border:0; padding:0; margin:0; min-width:0; }
 .criterion legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
@@ -51,9 +52,12 @@ label.choice input { accent-color:#174fa8; flex-shrink:0; }
 .level-key { flex-shrink:0; display:grid; place-items:center; width:25px; height:25px; background:#e9eef5; color:#17375e; border-radius:4px; font:bold 13px ui-monospace,monospace; }
 .na-label { flex-shrink:0; font-size:11px; }
 .level-description { margin:0; font-size:13px; line-height:1.45; }
+.level-copy { min-width:0; }
+.level-copy .level-description { display:block; }
+.level-note { display:block; margin-top:5px; font-size:12px; line-height:1.45; }
 .js .level-description { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .js label.choice:hover .level-description,.js label.choice:focus-within .level-description { display:block; }
-.criterion-notes,.js .criterion-na { display:none; }
+.js .criterion-na { display:none; }
 .js .criterion:not(.active) { display:none; }
 .criterion label.field { margin:10px 0; font-size:12px; }
 .criterion input[type=text],.criterion textarea { font-size:13px; padding:7px; }
