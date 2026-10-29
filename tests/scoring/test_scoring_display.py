@@ -136,7 +136,7 @@ def test_merged_rubric_matches_markdown_source_and_rendered_text():
             section for section in sections if section.startswith(criterion + " ")
         )
         data = RUBRIC["criteria"][criterion]
-        assert set(data) == {"title", "levels", "na", "notes"}
+        assert set(data) == {"title", "levels", "na", "notes", "scope", "level_notes"}
         assert set(data["levels"]) == {"4", "3", "2", "1"}
         assert data["title"] == source.splitlines()[0]
         # Inline code delimiters are Markdown formatting, not characters in rendered prose.
@@ -150,7 +150,7 @@ def test_merged_rubric_matches_markdown_source_and_rendered_text():
                 assert data["levels"][level] == expected
                 level_id = level
             displayed = re.search(
-                rf'id="{criterion}-{level_id}-description">(.*?)</p>', page, re.S
+                rf'id="{criterion}-{level_id}-description">(.*?)</(?:p|span)>', page, re.S
             )[1]
             assert text(displayed) == expected
         expected_notes = [
@@ -163,14 +163,13 @@ def test_merged_rubric_matches_markdown_source_and_rendered_text():
             re.S,
         )[1]
         notes_block = re.search(
-            r'<div class="criterion-notes">(.*?)</div>', criterion_block, re.S
+            rf'<section class="drawer-criterion" data-criterion="{criterion}">(.*?)</section>',
+            page, re.S,
         )[1]
         assert [
             text(item) for item in re.findall(r"<li>(.*?)</li>", notes_block, re.S)
         ] == expected_notes
-        assert criterion_block.index('class="criterion-notes"') < criterion_block.index(
-            f'name="{criterion}_evidence"'
-        )
+        assert 'class="criterion-notes"' not in criterion_block
         if criterion != "B1":
             assert data["na"] == "Luôn phải cho điểm"
             assert "Luôn phải cho điểm." in source

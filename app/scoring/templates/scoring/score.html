@@ -46,7 +46,7 @@
 <section class="panel">
   <details id="rubric-drawer" class="rubric-drawer">
     <summary>Trợ giúp · Barem {{ rubric.version }}</summary><button type="button" id="drawer-close">Đóng · Esc</button>
-    <h2>Phím tắt</h2><p>1–4: chọn mức và sang tiêu chí kế; N: N/A B1; Backspace: bỏ mức; Tab/Shift+Tab: đổi tiêu chí; E: Lý do; Enter/Ctrl+Enter: Lưu & tiếp; Ctrl+S: Lưu; ←/→: đổi bài; Z: chưa chấm; D: Code/Đề; W: khoảng trắng; I: thụt lề; ?: trợ giúp; Esc: đóng.</p>
+    <h2>Phím tắt</h2><p>1–4: chọn mức (không tự chuyển); Tab/Shift+Tab: đổi tiêu chí; N: N/A B1 (không tự chuyển); Backspace: bỏ mức; E: Lý do; Enter/Ctrl+Enter: Lưu & tiếp; Ctrl+S: Lưu; ←/→: đổi bài; Z: chưa chấm; D: Code/Đề; W: khoảng trắng; I: thụt lề; ?: trợ giúp; Esc: đóng.</p>
     <p>Phím đơn không hoạt động trong ô gõ. Bấm số dòng để gắn/gỡ bằng chứng; Shift + bấm thêm khoảng. Gợi ý thụt lề không tự điền điểm hoặc bằng chứng; người chấm tự quyết định.</p>
     <p>{{ rubric.legend }}</p>
     <details class="global-rules" open><summary>Quy tắc chung</summary><ol>{% for rule in rubric.global_rules %}<li>{{ rule }}</li>{% endfor %}</ol></details>
@@ -58,19 +58,20 @@
     {% for criterion in ['B1','B2','B3'] %}
     <details class="criterion" data-criterion="{{ criterion }}" open>
       <summary>{{ rubric.criteria[criterion].title }}</summary>
+      <p class="criterion-scope"><strong>Phạm vi:</strong> {{ rubric.criteria[criterion].scope }}</p>
       <button type="button" class="criterion-help">Cách xét · ?</button>
       <fieldset><legend>{{ criterion }}</legend>
         {% for level in ['1','2','3','4'] %}
-        <label class="choice" for="{{ criterion }}-{{ level }}" title="{{ rubric.criteria[criterion].levels[level] }}">
-          <input id="{{ criterion }}-{{ level }}" type="radio" aria-describedby="{{ criterion }}-{{ level }}-description" name="{{ criterion }}_level" value="{{ level }}" {% if values.get(criterion ~ '_level') == level %}checked{% endif %} required>
-          <span class="level-key">{{ level }}</span><p class="level-description" id="{{ criterion }}-{{ level }}-description">{{ rubric.criteria[criterion].levels[level] }}</p>
+        {% set note = rubric.criteria[criterion].level_notes.get(level) %}
+        <label class="choice" for="{{ criterion }}-{{ level }}" title="{{ rubric.criteria[criterion].levels[level] }}{% if note %} {{ note }}{% endif %}">
+          <input id="{{ criterion }}-{{ level }}" type="radio" aria-describedby="{{ criterion }}-{{ level }}-description{% if note %} {{ criterion }}-{{ level }}-note{% endif %}" name="{{ criterion }}_level" value="{{ level }}" {% if values.get(criterion ~ '_level') == level %}checked{% endif %} required>
+          <span class="level-key">{{ level }}</span><span class="level-copy"><span class="level-description" id="{{ criterion }}-{{ level }}-description">{{ rubric.criteria[criterion].levels[level] }}</span>{% if note %}<small class="level-note" id="{{ criterion }}-{{ level }}-note"><em>{{ note }}</em></small>{% endif %}</span>
         </label>
         {% endfor %}
         {% if criterion == 'B1' %}<label class="choice" for="B1-na" title="{{ rubric.criteria.B1.na }}">
           <input id="B1-na" type="radio" aria-describedby="B1-na-description" name="B1_level" value="NOT_APPLICABLE_BY_RUBRIC" {% if values.get('B1_level') == 'NOT_APPLICABLE_BY_RUBRIC' %}checked{% endif %} required>
           <span class="level-key">N</span><span class="na-label">N/A</span><p class="level-description" id="B1-na-description">{{ rubric.criteria.B1.na }}</p>
         </label>{% else %}<p class="criterion-na">{{ rubric.criteria[criterion].na }}</p>{% endif %}
-        <div class="criterion-notes"><h3>Cách xét {{ criterion }}</h3><ul>{% for note in rubric.criteria[criterion].notes %}<li>{{ note }}</li>{% endfor %}</ul></div>
         <div class="evidence-chips" aria-label="Bằng chứng đã chọn"></div>
         <p class="criterion-error" role="status"></p>
         <label class="field evidence-field">Bằng chứng · ví dụ 12,15..18
