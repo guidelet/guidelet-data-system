@@ -32,6 +32,7 @@ class License(enum.Enum):
     UNSTATED = "UNSTATED"
     CODEFORCES_TOS = "CODEFORCES_TOS"
     CODENET = "CODENET"
+    OPENR1_ODC_BY = "OPENR1_ODC_BY"
 
 
 class TestCoverage(enum.Enum):

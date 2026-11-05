@@ -204,10 +204,12 @@ def test_phase_one_migration_roundtrip(app):
         db.session.remove()
         config = _config(app)
         script = alembic.script.ScriptDirectory.from_config(config)
-        assert script.get_heads() == [REVISION]
+        assert REVISION in {
+            revision.revision for revision in script.walk_revisions(base="base", head="heads")
+        }
         assert script.get_revision(REVISION).down_revision == PARENT
 
-        alembic.command.downgrade(config, "-1")
+        alembic.command.downgrade(config, PARENT)
         try:
             with db.engine.connect() as connection:
                 tables = set(sa.inspect(connection).get_table_names())

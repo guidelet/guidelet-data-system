@@ -12,6 +12,7 @@ from .scoring.auth import scoring_cli
 from .scoring.routes import scoring
 from .seeding.seed_loader import seed_cli
 from .warehouse.loader import warehouse_cli
+from .warehouse.openr1.cli import check_openr1, load_openr1
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +30,8 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     app.cli.add_command(seed_cli)
     app.cli.add_command(warehouse_cli)
+    warehouse_cli.add_command(load_openr1)
+    warehouse_cli.add_command(check_openr1)
     app.cli.add_command(evalset_cli)
     app.cli.add_command(scoring_cli)
     app.cli.add_command(scoring_audit_indentation)
