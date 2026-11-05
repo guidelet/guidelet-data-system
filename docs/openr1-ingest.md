@@ -24,16 +24,18 @@ Chỉ đọc `codeforces/data/*.parquet`,
 
 Schema dùng `submission_id`, `problem_id` dạng `contest_id/index`,
 `programmingLanguage`, `verdict`, `passedTestCount`, `timeConsumedMillis`,
-`memoryConsumedBytes`; `creationTimeSeconds` và `original_code` tùy chọn.
+`memoryConsumedBytes`; `creationTimeSeconds` tùy chọn. Mỗi file có ít nhất một
+cột code: `og_source`, `original_code`, `source`.
 Đề dùng `id`, `aliases`, `contest_id`, `index`, `description`, `input_format`,
 `output_format`, `examples` (list input/output), `note`, `title`, `rating`,
 `time_limit`, `memory_limit`, `interaction_format`.
 
-Theo đặc tả: `original_code` khác NULL được ưu tiên, nếu không dùng `source`.
-Không suy diễn `og_source` thành `original_code`: dataset card liệt kê `og_source`
-trong schema nhưng mô tả `original_code` trong phần Data fields; EDA hiện có đọc
-`og_source`. Manifest ghi số bài thực sự dùng mỗi trường. Cần đối chiếu schema
-raw VPS trước nghiệm thu dữ liệu thật.
+Theo review PR #36: chọn cột code theo thứ tự **`og_source` → `original_code`
+→ `source`**, dựa trên cột thực có trong **từng file** Parquet. Các file trong
+cùng subset có thể có schema khác nhau. Nếu cột đã chọn có giá trị NULL hoặc
+UTF-8 lỗi thì rejected; không chuyển sang code đã sửa ở cột ưu tiên thấp hơn.
+Manifest `code_fields` đếm số bài hợp lệ thực sự dùng từng cột; rejected được
+đếm riêng. Cần đối chiếu schema raw VPS trước nghiệm thu dữ liệu thật.
 
 Nguồn đối chiếu schema/giấy phép:
 [codeforces](https://huggingface.co/datasets/open-r1/codeforces/blob/main/README.md),
@@ -45,7 +47,23 @@ chọn id nhỏ nhất theo thứ tự chuỗi nếu có nhiều hàng trong cù
 lưu toàn bộ ánh xạ alias → Warehouse id. Có interaction format ở bất kỳ hàng
 nào trong nhóm thì loại cả nhóm. Chỉ nạp đề có bài hợp lệ.
 
-Ngôn ngữ ngoài bảng tra bị rejected cùng lý do. Code được giải mã UTF-8 strict;
+`seeds/language_map.csv` là bảng tra tường minh: C/CPP/JAVA/PYTHON thuộc phạm vi;
+`language=IGNORE` chỉ các nhãn ngoài phạm vi (Rust, Go, JavaScript, v.v.). Các
+nhãn IGNORE bị rejected với `out_of_scope_language`. Chuỗi không có trong seed
+(kể cả giá trị NULL) bị rejected với `unknown_language`. **Nếu có bất kỳ
+unknown_language nào, toàn bộ preflight dừng trước batch ghi đầu tiên**, kể cả
+khi chạy `--dry-run`. Log `UNKNOWN_LANGUAGES` và manifest `unknown_languages`
+liệt kê từng chuỗi cùng subset và số bài; cần bổ sung bảng tra từ log VPS rồi
+chạy lại. Không tự suy đoán họ ngôn ngữ từ chuỗi lạ.
+
+`check-openr1` in `languages`: mọi giá trị `programmingLanguage` phân biệt và
+`count` theo từng subset, cộng dồn qua mọi file, gồm cả ngôn ngữ IGNORE, chuỗi
+chưa có trong seed và NULL. Báo cáo chỉ đọc và không phụ thuộc bảng tra hiện tại.
+
+`compiles` dùng trực tiếp `app.warehouse.inputs.source_compiles(verdict)`, chung
+quy tắc với CodeNet, bao gồm OLE → true.
+
+Code được giải mã UTF-8 strict;
 không thay byte lỗi bằng dấu hỏi. Mỗi bài có learner `codeforces:anon:<id>` riêng.
 Không có thời gian/attempt trong nguồn thì để NULL. CodeSize tính byte UTF-8.
 
@@ -83,10 +101,13 @@ docker run --rm --network guidelet_default \
   warehouse check-openr1 --raw-dir /raw 2>&1 | tee check-openr1.log
 ```
 
-`check-openr1` in số `problem` và `submission` CODEFORCES. Nếu một trong hai
-khác 0, lệnh trả exit 1: dừng PR 1 và gửi log để chuyển PR 2. Nếu cả hai bằng 0,
-lệnh in danh sách file Parquet thuộc phạm vi và số dòng mỗi file. Gửi
-`check-openr1.log` về chat; chưa coi mục 3.0 là đạt trước khi nhận log này.
+`check-openr1` in số `problem` và `submission` CODEFORCES, danh sách file Parquet
+thuộc phạm vi và số dòng mỗi file, cùng bảng `languages` nêu trên. Nếu một
+trong hai số DB khác 0, lệnh trả exit 1: dừng PR 1 và gửi log để chuyển PR 2.
+Gửi `check-openr1.log` về chat để hoàn thiện `language_map.csv`; chưa coi mục
+3.0 hoặc độ phủ bảng tra là đạt trước khi nhận log này. Nếu checkout review đã
+có từ lần trước, chạy `git pull --ff-only`, cập nhật `review_sha`/`review_image`
+và build lại trước khi chạy lệnh kiểm tra.
 
 Thoát khỏi tmux bằng Ctrl-b rồi d; mở lại bằng `tmux attach -t openr1-review`.
 
@@ -125,7 +146,9 @@ docker exec guidelet-app-1 python -m pytest -q -s tests/warehouse/test_openr1_mi
 ```
 
 Fixture tự tạo vài dòng Parquet đúng schema; có test alias, mapping, ngôn ngữ,
-original_code/source, UTF-8 lỗi, chạy lại, giới hạn, hash input, CLI và rollback.
+og_source/original_code/source (cả schema khác nhau giữa các file), UTF-8 lỗi,
+thống kê mọi ngôn ngữ, IGNORE/unknown, dừng trước ghi khi unknown, compiles dùng
+chung, chạy lại, giới hạn, hash input, CLI và rollback.
 Test migration tạo DB PostgreSQL 16 rỗng riêng, upgrade/check/downgrade/upgrade/
 check và kiểm tra từ chối downgrade khi có dữ liệu dùng enum. Không dùng
 `create_all`, không reset DB đang chấm.

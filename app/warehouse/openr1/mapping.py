@@ -5,12 +5,25 @@ import math
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.models.types import Language, License, SourcePlatform, Verdict
+from app.models.types import Language, License, SourcePlatform
 from app.warehouse.codenet_mapping import SubmissionMapping
-from app.warehouse.inputs import WarehouseInputError
+from app.warehouse.inputs import WarehouseInputError, source_compiles
+
+CODE_COLUMNS = ("og_source", "original_code", "source")
+IGNORE_LANGUAGE = "IGNORE"
 
 
-def read_language_map(path: Path) -> dict[str, Language]:
+def code_column(columns):
+    """Choose by file schema, never replace a missing value with modified code."""
+    for name in CODE_COLUMNS:
+        if name in columns:
+            return name
+    raise WarehouseInputError(
+        "Missing code column: expected og_source, original_code or source"
+    )
+
+
+def read_language_map(path: Path) -> dict[str, Language | str]:
     result = {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
@@ -24,7 +37,11 @@ def read_language_map(path: Path) -> dict[str, Language]:
                 raise WarehouseInputError(
                     f"language_map: empty or duplicate language {raw!r}"
                 )
-            result[raw] = Language(row["language"])
+            result[raw] = (
+                IGNORE_LANGUAGE
+                if row["language"] == IGNORE_LANGUAGE
+                else Language(row["language"])
+            )
     if not result:
         raise WarehouseInputError("language_map: no CODEFORCES mappings")
     return result
@@ -58,13 +75,15 @@ def map_submission(row, languages, statuses) -> SubmissionMapping:
     language = languages.get(row.get("programmingLanguage"))
     verdict = statuses.get(row.get("verdict"))
     if language is None:
-        reasons.append("unknown_language")
+        return SubmissionMapping(None, ["unknown_language"])
+    if language == IGNORE_LANGUAGE:
+        return SubmissionMapping(None, ["out_of_scope_language"])
     if verdict is None:
         reasons.append("unknown_status")
     sid = row.get("submission_id")
     if not isinstance(sid, str) or not sid.strip() or "\x00" in sid:
         reasons.append("invalid_submission_id")
-    field = "original_code" if row.get("original_code") is not None else "source"
+    field = row.get("code_field") or code_column(row)
     try:
         code = utf8(row.get(field))
         cpu = integer(row.get("timeConsumedMillis"), "cpu_time")
@@ -94,14 +113,7 @@ def map_submission(row, languages, statuses) -> SubmissionMapping:
             "code": code,
             "submittedAt": submitted,
             "attemptNumber": None,
-            "compiles": False
-            if verdict == Verdict.CE
-            else (
-                True
-                if verdict
-                in {Verdict.AC, Verdict.WA, Verdict.RTE, Verdict.TLE, Verdict.MLE}
-                else None
-            ),
+            "compiles": source_compiles(verdict),
             "sourceStatus": row["verdict"],
             "sourceStatusNorm": verdict,
             "sourcePassedTests": passed,

@@ -11,7 +11,7 @@ from app.warehouse.inputs import WarehouseInputError
 from app.warehouse.openr1.options import OpenR1Options
 from app.warehouse.openr1.repository import source_counts
 from app.warehouse.openr1.service import run_ingest
-from app.warehouse.openr1.staging import inventory
+from app.warehouse.openr1.staging import inventory, language_counts
 
 
 @click.command("load-openr1")
@@ -55,11 +55,17 @@ def load_openr1(**kwargs):
 def check_openr1(raw_dir):
     counts = source_counts(db.session)
     click.echo(json.dumps({"CODEFORCES": counts}, sort_keys=True))
+    try:
+        click.echo(
+            json.dumps(
+                {"files": inventory(raw_dir), "languages": language_counts(raw_dir)},
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+    except (WarehouseInputError, OSError) as error:
+        raise click.ClickException(str(error)) from error
     if any(counts.values()):
         raise click.ClickException(
             "CODEFORCES data exists: stop PR 1 and proceed to PR 2"
         )
-    try:
-        click.echo(json.dumps({"files": inventory(raw_dir)}, indent=2))
-    except (WarehouseInputError, OSError) as error:
-        raise click.ClickException(str(error)) from error

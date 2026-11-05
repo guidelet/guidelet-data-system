@@ -1,5 +1,6 @@
 """Read only the selected subsets, streaming Parquet batches through DuckDB."""
 
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -7,7 +8,7 @@ from typing import Any
 import duckdb
 
 from app.warehouse.inputs import WarehouseInputError
-from app.warehouse.openr1.mapping import map_problem, map_submission
+from app.warehouse.openr1.mapping import code_column, map_problem, map_submission
 
 SUBSETS = ("selected_accepted", "selected_incorrect")
 PROBLEM_COLUMNS = (
@@ -31,7 +32,6 @@ SUBMISSION_COLUMNS = (
     "problem_id",
     "programmingLanguage",
     "verdict",
-    "source",
     "timeConsumedMillis",
     "memoryConsumedBytes",
     "passedTestCount",
@@ -133,16 +133,17 @@ class OpenR1Adapter:
                         f"{path}: missing columns {sorted(missing)}"
                     )
                 names = list(SUBMISSION_COLUMNS)
+                field = code_column(relation.columns)
+                names.append(field)
                 names += [
                     name
-                    for name in ("original_code", "creationTimeSeconds")
+                    for name in ("creationTimeSeconds",)
                     if name in relation.columns
                 ]
                 types = dict(zip(relation.columns, relation.types, strict=True))
                 expressions = [
                     f'encode("{name}") AS "{name}"'
-                    if name in {"source", "original_code"}
-                    and str(types[name]) == "VARCHAR"
+                    if name == field and str(types[name]) == "VARCHAR"
                     else f'"{name}"'
                     for name in names
                 ]
@@ -152,6 +153,7 @@ class OpenR1Adapter:
                     for item in values:
                         row = dict(zip(names, item, strict=True))
                         row["subset"] = subset
+                        row["code_field"] = field
                         row["canonical_problem_id"] = self.aliases.get(
                             row["problem_id"]
                         )
@@ -180,3 +182,27 @@ def inventory(raw: Path):
             for subset, paths in files.items()
             for path in paths
         ]
+
+
+def language_counts(raw: Path):
+    """Count every raw language string across every file of each selected subset."""
+    files = discover(raw)
+    counts = Counter()
+    with duckdb.connect() as connection:
+        for subset in SUBSETS:
+            for path in files[subset]:
+                connection.read_parquet(str(path), hive_partitioning=False).create_view(
+                    "language_inventory", replace=True
+                )
+                for language, count in connection.execute(
+                    'SELECT "programmingLanguage", count(*) FROM language_inventory GROUP BY "programmingLanguage"'
+                ).fetchall():
+                    counts[(subset, language)] += count
+    return [
+        {
+            "subset": subset,
+            "programmingLanguage": language,
+            "count": counts[(subset, language)],
+        }
+        for subset, language in sorted(counts, key=lambda key: (key[0], str(key[1])))
+    ]

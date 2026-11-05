@@ -12,12 +12,17 @@ from sqlalchemy import func, select, text
 from app.models.types import DataTier, Language, License, SourcePlatform, Verdict
 from app.models.types import TestCoverage as Coverage
 from app.models.warehouse import Learner, Problem, Submission
-from app.warehouse.inputs import WarehouseInputError, read_status_map
+from app.warehouse.inputs import WarehouseInputError, read_status_map, source_compiles
 from app.warehouse.openr1 import repository, service
 from app.warehouse.openr1.mapping import map_submission, read_language_map
 from app.warehouse.openr1.options import OpenR1Options
 from app.warehouse.openr1.serialization import file_sha256
-from app.warehouse.openr1.staging import OpenR1Adapter, discover, inventory
+from app.warehouse.openr1.staging import (
+    OpenR1Adapter,
+    discover,
+    inventory,
+    language_counts,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -52,9 +57,9 @@ def openr1(warehouse_session, tmp_path):
             "memoryConsumedBytes" DOUBLE, "creationTimeSeconds" DOUBLE,
             problem_id VARCHAR, og_source VARCHAR)""")
         con.execute("""INSERT INTO accepted VALUES
-            ('101', 'print("é")', '2', 'A', 'PyPy 2', 'OK', 'TESTS', 12, 15, 2048, 100, '2/A', 'older source'),
-            ('102', 'int main(){}', '1', 'A', 'GNU C', 'OK', 'TESTS', 3, 0, 1024, NULL, '1/A', NULL),
-            ('103', 'interactive()', '3', 'B', 'Python 3', 'OK', 'TESTS', 1, 0, 1024, NULL, '3/B', NULL),
+            ('101', 'modified', '2', 'A', 'PyPy 2', 'OK', 'TESTS', 12, 15, 2048, 100, '2/A', 'print("é")'),
+            ('102', 'int main(){}', '1', 'A', 'GNU C', 'OK', 'TESTS', 3, 0, 1024, NULL, '1/A', 'int main(){}'),
+            ('103', 'interactive()', '3', 'B', 'Python 3', 'OK', 'TESTS', 1, 0, 1024, NULL, '3/B', 'interactive()'),
             ('104', 'fn main(){}', '1', 'A', 'Rust', 'OK', 'TESTS', 1, 0, 1024, NULL, '1/A', NULL)""")
         con.execute(
             """CREATE TABLE incorrect AS SELECT * EXCLUDE(og_source) FROM accepted WHERE false"""
@@ -101,10 +106,10 @@ def test_full_mapping_aliases_reconciliation_and_rerun(openr1, warehouse_session
         first["rejected_rows"],
         first["problem_count"],
     ) == (6, 4, 2, 1)
-    assert first["code_fields"] == {"source": 4}
+    assert first["code_fields"] == {"og_source": 2, "source": 2}
     assert first["rejected_by_reason"] == {
         "interactive_problem": 1,
-        "unknown_language": 1,
+        "out_of_scope_language": 1,
     }
     assert first["licenses"] == ["ODC-By 4.0", "CC-BY-4.0"]
     assert first["aliases"]["2/A"] == "codeforces-1A"
@@ -138,7 +143,7 @@ def test_full_mapping_aliases_reconciliation_and_rerun(openr1, warehouse_session
     assert a.problemId == problem.id
     assert a.originalLanguage == Language.PYTHON
     assert a.sourceLanguageRaw == "PyPy 2"
-    assert a.code == 'print("é")'  # og_source is not original_code.
+    assert a.code == 'print("é")'  # og_source is preferred over modified source.
     assert a.codeSizeBytes == len(a.code.encode("utf-8"))
     assert a.cpuTimeMs == 15 and a.memoryKb == 2 and a.sourcePassedTests == 12
     assert a.submittedAt == datetime.fromtimestamp(100, UTC)
@@ -361,17 +366,17 @@ def test_original_code_column_counted_in_manifest(openr1, warehouse_session):
     with duckdb.connect() as con:
         con.read_parquet(str(path)).create_view("raw")
         con.execute(
-            "CREATE TABLE changed AS SELECT *, CASE WHEN submission_id='101' THEN 'original' END AS original_code FROM raw"
+            "CREATE TABLE changed AS SELECT * EXCLUDE(og_source), og_source AS original_code FROM raw"
         )
         con.execute("COPY changed TO ? (FORMAT PARQUET)", [str(path)])
     result = service.run_ingest(warehouse_session, openr1)
-    assert result["code_fields"] == {"original_code": 1, "source": 3}
+    assert result["code_fields"] == {"original_code": 2, "source": 2}
     assert (
         query(
             warehouse_session,
             select(Submission.code).where(Submission.id == "codeforces:101"),
         )[0][0]
-        == "original"
+        == 'print("é")'
     )
 
 
@@ -434,6 +439,8 @@ def test_cli_precheck_and_dry_run(openr1, warehouse_session, app, monkeypatch, c
     assert result.exit_code == 0, result.output
     assert '"problem": 0' in result.output and '"submission": 0' in result.output
     assert '"rows": 4' in result.output
+    assert '"programmingLanguage": "Rust"' in result.output
+    assert '"selected_incorrect"' in result.output
     result = runner.invoke(
         args=[
             "warehouse",
@@ -481,3 +488,190 @@ def test_fixture_acceptance_log(openr1, warehouse_session):
         "FIXTURE_ONLY acceptance: source=6 eligible=4 rejected=2 problems=1 code_bytes=41"
     )
     assert result["code_bytes"] == 41
+
+
+@pytest.mark.parametrize(
+    "columns,preferred",
+    [
+        (("source", "original_code", "og_source"), "og_source"),
+        (("source", "original_code"), "original_code"),
+        (("source",), "source"),
+    ],
+)
+def test_code_column_priority_from_each_file_schema(
+    openr1, warehouse_session, columns, preferred
+):
+    path = (
+        openr1.raw_dir / "codeforces-submissions/selected_accepted/train-00000.parquet"
+    )
+    with duckdb.connect() as con:
+        con.read_parquet(str(path)).create_view("raw")
+        expressions = ", ".join(f"'from {name}' AS {name}" for name in columns)
+        con.execute(
+            f"CREATE TABLE changed AS SELECT * EXCLUDE(source, og_source), {expressions} FROM raw"
+        )
+        con.execute("COPY changed TO ? (FORMAT PARQUET)", [str(path)])
+    result = service.run_ingest(warehouse_session, openr1)
+    expected = {preferred: 2, "source": 2} if preferred != "source" else {"source": 4}
+    assert result["code_fields"] == expected
+    assert (
+        query(
+            warehouse_session,
+            select(Submission.code).where(Submission.id == "codeforces:101"),
+        )[0][0]
+        == f"from {preferred}"
+    )
+
+
+def test_null_preferred_column_does_not_fall_back_to_modified_code(
+    openr1, warehouse_session
+):
+    path = (
+        openr1.raw_dir / "codeforces-submissions/selected_accepted/train-00000.parquet"
+    )
+    with duckdb.connect() as con:
+        con.read_parquet(str(path)).create_view("raw")
+        con.execute(
+            "CREATE TABLE changed AS SELECT *, 'fallback' AS original_code FROM raw"
+        )
+        con.execute("UPDATE changed SET og_source=NULL WHERE submission_id='101'")
+        con.execute("COPY changed TO ? (FORMAT PARQUET)", [str(path)])
+    result = service.run_ingest(warehouse_session, openr1)
+    assert result["rejected_by_reason"]["missing_code"] == 1
+    assert result["code_fields"] == {"og_source": 1, "source": 2}
+    assert (
+        query(
+            warehouse_session,
+            select(Submission.id).where(Submission.id == "codeforces:101"),
+        )
+        == []
+    )
+
+
+def test_different_code_columns_in_files_of_same_subset(openr1, warehouse_session):
+    directory = openr1.raw_dir / "codeforces-submissions/selected_accepted"
+    with duckdb.connect() as con:
+        con.read_parquet(str(directory / "train-00000.parquet")).create_view("raw")
+        con.execute(
+            "CREATE TABLE extra AS SELECT * EXCLUDE(og_source) REPLACE('105' AS submission_id), 'original' AS original_code FROM raw WHERE submission_id='101'"
+        )
+        con.execute(
+            "COPY extra TO ? (FORMAT PARQUET)", [str(directory / "train-00001.parquet")]
+        )
+    result = service.run_ingest(warehouse_session, openr1)
+    assert result["code_fields"] == {"og_source": 2, "original_code": 1, "source": 2}
+    assert (
+        query(
+            warehouse_session,
+            select(Submission.code).where(Submission.id == "codeforces:105"),
+        )[0][0]
+        == "original"
+    )
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_unknown_languages_stop_entire_preflight_with_counts(
+    openr1, warehouse_session, capsys, dry_run
+):
+    files = discover(openr1.raw_dir)
+    for subset in ("selected_accepted", "selected_incorrect"):
+        path = files[subset][0]
+        with duckdb.connect() as con:
+            con.read_parquet(str(path)).create_view("raw")
+            con.execute("CREATE TABLE changed AS SELECT * FROM raw")
+            con.execute(
+                'UPDATE changed SET "programmingLanguage"=? WHERE submission_id=?',
+                ["Mystery language", "104" if subset == "selected_accepted" else "202"],
+            )
+            con.execute("COPY changed TO ? (FORMAT PARQUET)", [str(path)])
+    with pytest.raises(WarehouseInputError, match="unknown_language=2"):
+        service.run_ingest(warehouse_session, replace(openr1, dry_run=dry_run))
+    output = capsys.readouterr().out
+    assert "UNKNOWN_LANGUAGES" in output and "Mystery language" in output
+    manifest = json.loads(next(openr1.manifests_dir.glob("*.json")).read_text())
+    assert manifest["status"] == "failed" and manifest["committed_rows"] == 0
+    assert manifest["rejected_by_reason"]["unknown_language"] == 2
+    assert manifest["unknown_languages"] == [
+        {
+            "subset": "selected_accepted",
+            "programmingLanguage": "Mystery language",
+            "count": 1,
+        },
+        {
+            "subset": "selected_incorrect",
+            "programmingLanguage": "Mystery language",
+            "count": 1,
+        },
+    ]
+    for model in (Problem, Learner, Submission):
+        assert (
+            query(warehouse_session, select(func.count()).select_from(model))[0][0] == 0
+        )
+
+
+def test_ignore_is_out_of_scope_not_unknown(openr1):
+    languages = read_language_map(openr1.language_map)
+    assert languages["Rust"] == "IGNORE"
+    row = {"programmingLanguage": "Rust"}
+    assert map_submission(row, languages, {}).reasons == ["out_of_scope_language"]
+    assert map_submission(
+        {"programmingLanguage": "Not in seed"}, languages, {}
+    ).reasons == ["unknown_language"]
+    assert map_submission({"programmingLanguage": None}, languages, {}).reasons == [
+        "unknown_language"
+    ]
+
+
+def test_language_inventory_counts_all_files_and_null(
+    openr1, warehouse_session, app, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from app.warehouse.openr1 import cli
+
+    directory = openr1.raw_dir / "codeforces-submissions/selected_accepted"
+    with duckdb.connect() as con:
+        con.execute('CREATE TABLE languages ("programmingLanguage" VARCHAR)')
+        con.execute(
+            "INSERT INTO languages VALUES ('Rust'), ('Rust'), (NULL), ('Mystery language')"
+        )
+        con.execute(
+            "COPY languages TO ? (FORMAT PARQUET)",
+            [str(directory / "train-00001.parquet")],
+        )
+    counts = language_counts(openr1.raw_dir)
+    actual = {
+        (row["subset"], row["programmingLanguage"]): row["count"] for row in counts
+    }
+    assert actual == {
+        ("selected_accepted", "Rust"): 3,
+        ("selected_accepted", "GNU C"): 1,
+        ("selected_accepted", "PyPy 2"): 1,
+        ("selected_accepted", "Python 3"): 1,
+        ("selected_accepted", None): 1,
+        ("selected_accepted", "Mystery language"): 1,
+        ("selected_incorrect", "Java 11"): 1,
+        ("selected_incorrect", "C++17 (GCC 7-32)"): 1,
+    }
+    monkeypatch.setattr(cli, "db", SimpleNamespace(session=warehouse_session))
+    result = app.test_cli_runner().invoke(
+        args=["warehouse", "check-openr1", "--raw-dir", str(openr1.raw_dir)]
+    )
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output[result.output.index("\n") + 1 :])
+    assert report["languages"] == counts
+
+
+@pytest.mark.parametrize("verdict", list(Verdict))
+def test_compiles_uses_shared_verdict_rules(openr1, verdict):
+    row = {
+        "submission_id": "1",
+        "canonical_problem_id": "codeforces-1A",
+        "programmingLanguage": "Python 3",
+        "verdict": "raw",
+        "source": "pass",
+    }
+    result = map_submission(
+        row, read_language_map(openr1.language_map), {"raw": verdict}
+    )
+    assert result.values["compiles"] is source_compiles(verdict)

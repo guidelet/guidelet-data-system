@@ -51,6 +51,7 @@ def preflight_step(context):
     manifest, adapter = context.manifest, context.adapter
     rejected_counts = Counter()
     used_fields = Counter()
+    unknown_languages = Counter()
     seen = set()
     with (
         context.spool.open("x", encoding="utf-8") as spool,
@@ -63,6 +64,10 @@ def preflight_step(context):
                 pid = row["canonical_problem_id"]
                 result = adapter.normalize(row)
                 reasons = list(result.reasons)
+                if "unknown_language" in reasons:
+                    unknown_languages[
+                        (row["subset"], row.get("programmingLanguage"))
+                    ] += 1
                 if pid is None:
                     reasons.append("missing_problem")
                 elif pid in adapter.interactive:
@@ -108,11 +113,7 @@ def preflight_step(context):
                 group["submission_ids"].append(values["id"])
                 manifest["eligible_rows"] += 1
                 manifest["code_bytes"] += values["codeSizeBytes"]
-                used_fields[
-                    "original_code"
-                    if row.get("original_code") is not None
-                    else "source"
-                ] += 1
+                used_fields[row["code_field"]] += 1
                 if (
                     manifest["eligible_rows"] > MAX_SUBMISSIONS
                     or manifest["code_bytes"] > MAX_CODE_BYTES
@@ -139,9 +140,27 @@ def preflight_step(context):
         if pid in context.problem_ids
     }
     manifest["groups"] = list(context.groups.values())
+    manifest["unknown_languages"] = [
+        {
+            "subset": subset,
+            "programmingLanguage": language,
+            "count": unknown_languages[(subset, language)],
+        }
+        for subset, language in sorted(
+            unknown_languages, key=lambda key: (key[0], str(key[1]))
+        )
+    ]
     print(
         f"PREFLIGHT submissions={manifest['eligible_rows']} code_bytes={manifest['code_bytes']} problems={manifest['problem_count']} rejected={manifest['rejected_rows']}"
     )
+    if unknown_languages:
+        print(
+            "UNKNOWN_LANGUAGES "
+            + json.dumps(manifest["unknown_languages"], ensure_ascii=False)
+        )
+        raise WarehouseInputError(
+            f"unknown_language={sum(unknown_languages.values())}; update language_map.csv before loading"
+        )
     if hashes(context.options, adapter.files) != context.hashes:
         raise WarehouseInputError(
             "Source files or mapping tables changed during preflight"
