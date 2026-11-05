@@ -67,8 +67,8 @@ def read_problem_ids(path: Path) -> list[str]:
     return problems
 
 
-def read_status_map(path: Path) -> dict[str, Verdict]:
-    """Read CODENET mappings; preserve raw status strings exactly."""
+def read_status_map(path: Path, source: str = "CODENET") -> dict[str, Verdict]:
+    """Read one source's mappings; preserve raw status strings exactly."""
     mappings = {}
     errors = []
 
@@ -83,7 +83,7 @@ def read_status_map(path: Path) -> dict[str, Verdict]:
             )
 
         for line_number, row in enumerate(reader, start=2):
-            if row.get("source") != "CODENET":
+            if row.get("source") != source:
                 continue
 
             raw_status = row.get("status_raw")
@@ -92,7 +92,7 @@ def read_status_map(path: Path) -> dict[str, Verdict]:
                 continue
             if raw_status in mappings:
                 errors.append(
-                    f"line {line_number}: duplicate CODENET status "
+                    f"line {line_number}: duplicate {source} status "
                     f"{raw_status!r}"
                 )
                 continue
@@ -111,7 +111,7 @@ def read_status_map(path: Path) -> dict[str, Verdict]:
     if errors:
         raise WarehouseInputError(f"{path}:\n" + "\n".join(errors))
     if not mappings:
-        raise WarehouseInputError(f"{path}: no CODENET status mappings")
+        raise WarehouseInputError(f"{path}: no {source} status mappings")
     return mappings
 
 
