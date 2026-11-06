@@ -9,10 +9,14 @@ import pytest
 from sqlalchemy import func, select
 
 from app.common.uow import UnitOfWork
+from app.labeling import mixed_repository
 from app.labeling.mixed_sampling import (
+    QUOTAS,
+    REDISTRIBUTED_QUOTAS,
     MixedCandidate,
     draw_subsets,
     match_openr1,
+    redistribution_policy,
     validate_sets,
 )
 from app.labeling.mixed_service import MixedSampleOptions, run_mixed_sample
@@ -389,3 +393,136 @@ def test_cli_dry_run_emits_manifest_and_blocked_exit(corpus, app, monkeypatch):
     assert result.exit_code == 1
     assert "blocked_shortfall" in result.output and "MANIFEST" in result.output
     assert "EXCLUDED SKIPPED=1" in result.output and "all C members" in result.output
+
+
+def test_redistribution_preserves_totals_and_is_exactly_the_approved_plan():
+    policy = redistribution_policy()
+    assert policy["reason"] == "redistribute_same_verdict"
+    expected = {
+        ("C_CPP", "AC"): 21,
+        ("C_CPP", "NOT_AC"): 14,
+        ("JAVA", "AC"): 10,
+        ("JAVA", "NOT_AC"): 5,
+        ("PYTHON", "AC"): 20,
+        ("PYTHON", "NOT_AC"): 30,
+    }
+    assert REDISTRIBUTED_QUOTAS == expected
+    adjusted = dict(QUOTAS)
+    for transfer in policy["transfers"]:
+        donor = tuple(transfer["from_cell"].split("|"))
+        recipient = tuple(transfer["to_cell"].split("|"))
+        assert donor[1] == recipient[1]
+        assert transfer["reason"] == "redistribute_same_verdict"
+        adjusted[donor] -= transfer["count"]
+        adjusted[recipient] += transfer["count"]
+    assert adjusted == expected
+    assert sum(adjusted.values()) == 100
+    assert sum(n for (lang, verdict), n in adjusted.items() if verdict == "AC") == 51
+    assert (
+        sum(n for (lang, verdict), n in adjusted.items() if verdict == "NOT_AC") == 49
+    )
+    assert (
+        sum(t["count"] for t in policy["transfers"] if t["to_cell"] == "PYTHON|NOT_AC")
+        == 14
+    )
+
+
+def test_explicit_redistribution_dry_run_records_original_and_effective_quotas(
+    corpus, monkeypatch
+):
+    from collections import Counter
+
+    session, options = corpus
+    before = snapshot(session)
+
+    def no_write(*args, **kwargs):
+        pytest.fail("dry-run must never call persistence")
+
+    monkeypatch.setattr(mixed_repository, "write_new_sets", no_write)
+    options = replace(options, dry_run=True, redistribute_same_verdict=True)
+    first = run_mixed_sample(session, options)
+    second = run_mixed_sample(session, options)
+    assert first["status"] == "dry_run"
+    assert first["sets"] == second["sets"]
+    members = [MixedCandidate(**row) for row in first["sets"]["GOLD-v2"]["members"]]
+    assert len(members) == 200
+    openr1 = [m for m in members if m.source == "CODEFORCES"]
+    assert Counter(m.binary_cell for m in openr1) == REDISTRIBUTED_QUOTAS
+    assert len({m.problem_id for m in openr1}) == 100
+    assert first["quota_policy"]["reason"] == "redistribute_same_verdict"
+    for cell in first["cells"]:
+        key = cell["language_group"], cell["outcome"]
+        assert cell["original_target"] == QUOTAS[key]
+        assert cell["original_shortfall"] == 0
+        assert (
+            cell["target"]
+            == cell["original_target"]
+            + cell["redistributed_in"]
+            - cell["redistributed_out"]
+        )
+        assert cell["shortfall"] == 0
+    assert first["sets"]["GOLD-v2"]["quota_policy"] == first["quota_policy"]
+    assert snapshot(session) == before
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_redistribution_recipient_shortage_still_stops_without_further_filling(
+    corpus, dry_run
+):
+    session, options = corpus
+    with UnitOfWork(session, mode="request"):
+        for index in range(20, 35):
+            session.query(Submission).filter_by(
+                id=f"submission-cf-2-NOT_AC-{index}"
+            ).update(
+                {Submission.problemId: f"cf-2-NOT_AC-{index - 20}"},
+                synchronize_session=False,
+            )
+    result = run_mixed_sample(
+        session, replace(options, dry_run=dry_run, redistribute_same_verdict=True)
+    )
+    assert result["status"] == "blocked_shortfall" and result["sets"] == {}
+    recipient = next(
+        c
+        for c in result["cells"]
+        if (c["language_group"], c["outcome"]) == ("PYTHON", "NOT_AC")
+    )
+    assert recipient["original_target"] == 16
+    assert recipient["after_rating"] == 35 and recipient["after_unique_problem"] == 20
+    assert recipient["target"] == 30 and recipient["shortfall"] == 10
+    assert all(
+        c["selected_after_global_problem_uniqueness"] <= c["target"]
+        for c in result["cells"]
+    )
+    with UnitOfWork(session, mode="request"):
+        assert session.scalar(select(func.count()).select_from(EvalSet)) == 4
+
+
+def test_cli_explicit_approved_redistribution_flag(corpus, app, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.labeling import mixed_cli
+
+    session, options = corpus
+    monkeypatch.setattr(mixed_cli, "db", SimpleNamespace(session=session))
+    response = app.test_cli_runner().invoke(
+        args=[
+            "evalset",
+            "sample-gold-mixed",
+            "--seed",
+            "20261106",
+            "--git-sha",
+            "a" * 40,
+            "--manifests-dir",
+            str(options.manifests_dir),
+            "--dry-run",
+            "--redistribute-same-verdict",
+        ]
+    )
+    assert response.exit_code == 0, response.output
+    assert "QUOTA_POLICY redistribute_same_verdict" in response.output
+    assert (
+        "TRANSFER JAVA|AC -> C_CPP|AC count=4 reason=redistribute_same_verdict"
+        in response.output
+    )
+    assert "PYTHON|NOT_AC | 30" in response.output

@@ -22,6 +22,11 @@ from app.labeling.mixed_service import MixedSampleOptions, run_mixed_sample
     show_default=True,
 )
 @click.option("--dry-run", is_flag=True)
+@click.option(
+    "--redistribute-same-verdict",
+    is_flag=True,
+    help="Apply only the user-approved fixed redistribution plan.",
+)
 @with_appcontext
 def sample_gold_mixed(**kwargs):
     try:
@@ -31,6 +36,11 @@ def sample_gold_mixed(**kwargs):
     click.echo("MANIFEST " + report["manifest_path"])
     click.echo(f"EXCLUDED SKIPPED={report['population']['excluded_SKIPPED']}")
     click.echo(report["C_note"])
+    click.echo("QUOTA_POLICY " + report["quota_policy"]["reason"])
+    for transfer in report["quota_policy"]["transfers"]:
+        click.echo(
+            f"TRANSFER {transfer['from_cell']} -> {transfer['to_cell']} count={transfer['count']} reason={transfer['reason']}"
+        )
     click.echo(
         "CELL language|outcome | target | warehouse | after_language | after_skipped | after_supported_verdict | after_rating | after_code_size | distinct_problems | selected | shortfall"
     )

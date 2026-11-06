@@ -20,7 +20,73 @@ QUOTAS = {
     ("PYTHON", "AC"): 17,
     ("PYTHON", "NOT_AC"): 16,
 }
+REDISTRIBUTED_QUOTAS = {
+    ("C_CPP", "AC"): 21,
+    ("C_CPP", "NOT_AC"): 14,
+    ("JAVA", "AC"): 10,
+    ("JAVA", "NOT_AC"): 5,
+    ("PYTHON", "AC"): 20,
+    ("PYTHON", "NOT_AC"): 30,
+}
+# Explicit user-approved plan, not an automatic response to future deficits.
+REDISTRIBUTION_TRANSFERS = (
+    (("JAVA", "AC"), ("C_CPP", "AC"), 4),
+    (("JAVA", "AC"), ("PYTHON", "AC"), 3),
+    (("C_CPP", "NOT_AC"), ("PYTHON", "NOT_AC"), 3),
+    (("JAVA", "NOT_AC"), ("PYTHON", "NOT_AC"), 11),
+)
 STATUSES = ("AC", "ERR", "TLE_MLE", "CE")
+
+
+def redistribution_policy():
+    """Audit and serialize only the exact approved same-verdict transfers."""
+    adjusted = dict(QUOTAS)
+    transfers = []
+    for donor, recipient, count in REDISTRIBUTION_TRANSFERS:
+        if donor[1] != recipient[1] or count <= 0:
+            raise ValueError("Redistribution must stay within the same verdict group")
+        adjusted[donor] -= count
+        adjusted[recipient] += count
+        transfers.append(
+            {
+                "from_cell": "|".join(donor),
+                "to_cell": "|".join(recipient),
+                "count": count,
+                "reason": "redistribute_same_verdict",
+            }
+        )
+    if adjusted != REDISTRIBUTED_QUOTAS or any(
+        value < 0 for value in adjusted.values()
+    ):
+        raise ValueError("Redistribution differs from the approved quotas")
+    original_totals = Counter()
+    adjusted_totals = Counter()
+    for cell, target in QUOTAS.items():
+        original_totals[cell[1]] += target
+        adjusted_totals[cell[1]] += adjusted[cell]
+    if sum(adjusted.values()) != 100 or adjusted_totals != original_totals:
+        raise ValueError(
+            "Redistribution must preserve 100 members and AC/NOT_AC totals"
+        )
+    return {
+        "reason": "redistribute_same_verdict",
+        "approval": "User-approved fixed plan, 2026-11-06; no further redistribution",
+        "baseline_manifest_sha256": "f97005bc41403d364e1cc86e2e4fd9bae76ff0077c90db53533986544068676c",
+        "approved_original_shortfalls": {
+            "C_CPP|NOT_AC": 3,
+            "JAVA|AC": 7,
+            "JAVA|NOT_AC": 11,
+        },
+        "transfers": transfers,
+        "original_quotas": [
+            {"cell": "|".join(cell), "target": target}
+            for cell, target in QUOTAS.items()
+        ],
+        "effective_quotas": [
+            {"cell": "|".join(cell), "target": target}
+            for cell, target in adjusted.items()
+        ],
+    }
 
 
 @dataclass(frozen=True)
@@ -255,7 +321,9 @@ def draw_subsets(gold, seed):
     return sets, rounds, [m for pool in pools.values() for m in pool]
 
 
-def validate_sets(sets, rounds, remaining):
+def validate_sets(sets, rounds, remaining, quotas=None):
+    quotas = QUOTAS if quotas is None else quotas
+
     def require(condition, message):
         if not condition:
             raise ValueError(message)
@@ -275,7 +343,7 @@ def validate_sets(sets, rounds, remaining):
         "Open-r1 must have at most one member per problem",
     )
     require(
-        Counter(m.binary_cell for m in gold if m.source == "CODEFORCES") == QUOTAS,
+        Counter(m.binary_cell for m in gold if m.source == "CODEFORCES") == quotas,
         "Open-r1 binary-cell quotas must match exactly",
     )
     seen = set()

@@ -11,11 +11,13 @@ from app.common.uow import UnitOfWork
 from app.labeling import mixed_repository as repository
 from app.labeling.mixed_sampling import (
     QUOTAS,
+    REDISTRIBUTED_QUOTAS,
     STATUSES,
     build_population,
     draw_subsets,
     match_openr1,
     old_members,
+    redistribution_policy,
     validate_sets,
 )
 from app.warehouse.inputs import validate_git_sha
@@ -28,6 +30,7 @@ class MixedSampleOptions:
     manifests_dir: Path
     rating_max: int = 1600
     dry_run: bool = False
+    redistribute_same_verdict: bool = False
 
 
 def distribution(members):
@@ -95,7 +98,33 @@ def run_mixed_sample(session, options):
             candidates, stages, population = build_population(
                 repository.openr1_rows(session), options.rating_max
             )
-            chosen, quotas = match_openr1(candidates, options.seed)
+            chosen, original_cells = match_openr1(candidates, options.seed)
+            effective_quotas = QUOTAS
+            report["original_cells"] = [
+                {
+                    "language_group": cell[0],
+                    "outcome": cell[1],
+                    **stages[cell],
+                    **original_cells[cell],
+                }
+                for cell in QUOTAS
+            ]
+            incoming, outgoing = Counter(), Counter()
+            if options.redistribute_same_verdict:
+                report["quota_policy"] = redistribution_policy()
+                report["rounding"] = (
+                    "Original AC/NOT_AC totals (51/49) preserved; only the explicit redistribute_same_verdict plan applied"
+                )
+                for transfer in report["quota_policy"]["transfers"]:
+                    outgoing[transfer["from_cell"]] += transfer["count"]
+                    incoming[transfer["to_cell"]] += transfer["count"]
+                effective_quotas = REDISTRIBUTED_QUOTAS
+                chosen, quotas = match_openr1(
+                    candidates, options.seed, effective_quotas
+                )
+            else:
+                quotas = original_cells
+                report["quota_policy"] = {"reason": "original_quotas", "transfers": []}
             report["population"] = population
             report["cells"] = [
                 {
@@ -103,6 +132,10 @@ def run_mixed_sample(session, options):
                     "outcome": cell[1],
                     **stages[cell],
                     **quotas[cell],
+                    "original_target": QUOTAS[cell],
+                    "original_shortfall": original_cells[cell]["shortfall"],
+                    "redistributed_in": incoming["|".join(cell)],
+                    "redistributed_out": outgoing["|".join(cell)],
                 }
                 for cell in QUOTAS
             ]
@@ -125,7 +158,7 @@ def run_mixed_sample(session, options):
             else:
                 codenet = old_members(baseline)
                 sets, rounds, remaining = draw_subsets(codenet + chosen, options.seed)
-                validate_sets(sets, rounds, remaining)
+                validate_sets(sets, rounds, remaining, effective_quotas)
                 manifests = {}
                 for name, members in sets.items():
                     manifests[name] = {
@@ -138,6 +171,8 @@ def run_mixed_sample(session, options):
                         "members": [asdict(m) for m in members],
                         "size": len(members),
                         "C_note": report["C_note"],
+                        "quota_policy": report["quota_policy"],
+                        "sampling_cells": report["cells"],
                     }
                     if name == "CAL-0-v2":
                         manifests[name]["practiceRound"] = rounds

@@ -1,5 +1,22 @@
 # GOLD-v2 và CAL-C/CAL-D
 
+## Phương án bù đã duyệt 06/11/2026
+
+Bật tường minh `--redistribute-same-verdict` để áp đúng quota sau bù:
+C_CPP AC/không AC = 21/14, JAVA = 10/5, PYTHON = 20/30. Tổng vẫn là
+100 bài open-r1, gồm 51 AC và 49 không AC. Java AC thiếu 7 chuyển 4 sang
+C_CPP AC, 3 sang PYTHON AC; C_CPP không AC thiếu 3 và Java không AC thiếu 11
+chuyển cùng nhóm sang PYTHON không AC (16+14=30).
+
+Manifest lưu original_cells, quota gốc/hiện tại, số thiếu gốc, các ô cho/nhận
+bù và số lượng với lý do `redistribute_same_verdict`, tham chiếu manifest
+thiếu hụt đã review. Đây là phương án cố định được duyệt, không phải cơ chế
+tự động phân phối khi thiếu ô khác. Nếu quota sau bù vẫn thiếu do giới hạn
+đề toàn cục thì dừng trước ghi như cũ, không tự bù tiếp. Rating vẫn ≤1600,
+seed review vẫn 20261106 và tối đa một bài/đề trong toàn phần open-r1.
+
+Các quota và quy tắc bên dưới là phương án gốc, vẫn dùng khi không bật cờ bù.
+
 Sampler mới: `flask evalset sample-gold-mixed`. Không sửa `gold_sampler.py` v1,
 không cập nhật tập v1, QualityScore hay CalibrationRecord cũ.
 
