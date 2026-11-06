@@ -1,6 +1,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import random
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta, timezone
@@ -35,6 +37,7 @@ ROLE_PHASE = {
     EvalSetRole.CALA: ("CAL-A", 1),
     EvalSetRole.CALB: ("CAL-B", 2),
     EvalSetRole.CALC: ("CAL-C", 3),
+    EvalSetRole.CALD: ("CAL-D", 4),
     EvalSetRole.GOLD: ("GOLD", None),
     EvalSetRole.CAL0: ("SMOKE", None),
 }
@@ -81,9 +84,14 @@ def ordered_submission_ids(session: Session, eval_set_id: str, rater_id: str) ->
     validate_rater(rater_id)
     repository = ScoringRepository(session)
     members = repository.submissions(repository.member_ids(eval_set_id))
-    return [item.id for item in sorted(
+    identifiers = [item.id for item in sorted(
         members, key=lambda item: (item.problemId, item.originalLanguage.value, item.id)
     )]
+    eval_set = repository.eval_set(eval_set_id)
+    if eval_set is not None and eval_set.manifest.get("sampler") == "mixed-v2":
+        seed = hashlib.sha256(f"{eval_set.randomSeed}:{eval_set_id}:{rater_id}".encode()).digest()
+        random.Random(int.from_bytes(seed, "big")).shuffle(identifiers)
+    return identifiers
 
 def own_records(session: Session, eval_set_id: str, rater_id: str) -> list[tuple[CalibrationRecord, QualityScore]]:
     validate_rater(rater_id)

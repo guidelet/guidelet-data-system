@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .config import load_config
 from .extensions import db, migrate
 from .labeling.gold_sampler import evalset_cli
+from .labeling.mixed_cli import sample_gold_mixed
 from .scoring.audit_cli import scoring_audit_indentation
 from .scoring.auth import scoring_cli
 from .scoring.routes import scoring
@@ -33,6 +34,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     warehouse_cli.add_command(load_openr1)
     warehouse_cli.add_command(check_openr1)
     app.cli.add_command(evalset_cli)
+    evalset_cli.add_command(sample_gold_mixed)
     app.cli.add_command(scoring_cli)
     app.cli.add_command(scoring_audit_indentation)
     app.register_blueprint(scoring)

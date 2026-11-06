@@ -1,0 +1,391 @@
+"""v2 sampler invariants on PostgreSQL 16 with real Alembic migrations."""
+
+import json
+import random
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from sqlalchemy import func, select
+
+from app.common.uow import UnitOfWork
+from app.labeling.mixed_sampling import (
+    MixedCandidate,
+    draw_subsets,
+    match_openr1,
+    validate_sets,
+)
+from app.labeling.mixed_service import MixedSampleOptions, run_mixed_sample
+from app.models.calibration import CalibrationRecord
+from app.models.eval import EvalSet, EvalSetMember
+from app.models.label import QualityScore
+from app.models.seed import RubricConfig
+from app.models.types import (
+    DataTier,
+    EvalSetRole,
+    Language,
+    License,
+    ScorerType,
+    SourcePlatform,
+    Verdict,
+)
+from app.models.warehouse import Learner, Problem, Submission
+from app.scoring.service import ROLE_PHASE, ordered_submission_ids
+
+pytestmark = pytest.mark.usefixtures("app")
+
+
+@pytest.fixture
+def corpus(evalset_session, tmp_path):
+    session = evalset_session
+    session.expire_on_commit = False
+    with UnitOfWork(session, mode="request"):
+        session.add(
+            Problem(
+                id="codenet-p",
+                title="Old",
+                statement="old",
+                sourcePlatform=SourcePlatform.CODENET,
+                sourceId="p",
+                license=License.CODENET,
+                tier=DataTier.BULK,
+            )
+        )
+        session.add(
+            Learner(id="learner", source=SourcePlatform.CODENET, sourceUserId="learner")
+        )
+        session.add(RubricConfig(id="mixed-old-rubric", levelCount=4))
+        for name, role in (
+            ("GOLD-v1", EvalSetRole.GOLD),
+            ("CAL-0-v1", EvalSetRole.CAL0),
+            ("CAL-A-v1", EvalSetRole.CALA),
+            ("CAL-B-v1", EvalSetRole.CALB),
+        ):
+            session.add(
+                EvalSet(
+                    id=name,
+                    role=role,
+                    parentSetId=None if role == EvalSetRole.GOLD else "GOLD-v1",
+                    randomSeed=1,
+                    scriptGitSha="a" * 40,
+                    manifest={"old": name},
+                )
+            )
+            session.flush()
+        for index in range(200):
+            language = (Language.C, Language.JAVA, Language.PYTHON)[index % 3]
+            status = ("AC", "ERR", "TLE_MLE", "CE")[index % 4]
+            sid = f"old-{index:03d}"
+            session.add(
+                Submission(
+                    id=sid,
+                    learnerId="learner",
+                    problemId="codenet-p",
+                    source=SourcePlatform.CODENET,
+                    sourceSubmissionId=sid,
+                    originalLanguage=language,
+                    sourceStatusNorm=Verdict.AC,
+                    code="old",
+                    codeSizeBytes=3,
+                )
+            )
+            session.flush()
+            membership = dict(
+                submissionId=sid,
+                langGroup={
+                    Language.C: "C_CPP",
+                    Language.JAVA: "JAVA",
+                    Language.PYTHON: "PYTHON",
+                }[language],
+                statusGroup=status,
+                codeSizeTercile=index % 3 + 1,
+                errorPosition="UNSTABLE",
+            )
+            session.add(EvalSetMember(evalSetId="GOLD-v1", **membership))
+            if index < 100:
+                session.add(
+                    EvalSetMember(
+                        evalSetId="CAL-0-v1"
+                        if index < 20
+                        else "CAL-A-v1"
+                        if index < 60
+                        else "CAL-B-v1",
+                        **membership,
+                    )
+                )
+        session.flush()
+        session.add(
+            QualityScore(
+                id="preserve-score",
+                submissionId="old-000",
+                scorerType=ScorerType.HUMAN,
+                scorerId="hau",
+                rubricConfigId="mixed-old-rubric",
+                comparable=False,
+            )
+        )
+        session.flush()
+        session.add(
+            CalibrationRecord(
+                id="preserve-calibration",
+                qualityScoreId="preserve-score",
+                evalSetId="CAL-0-v1",
+                phase="SMOKE",
+            )
+        )
+        for lang_index, language in enumerate(
+            (Language.CPP, Language.JAVA, Language.PYTHON)
+        ):
+            for outcome in ("AC", "NOT_AC"):
+                for index in range(35):
+                    pid = f"cf-{lang_index}-{outcome}-{index}"
+                    sid = f"submission-{pid}"
+                    session.add(
+                        Problem(
+                            id=pid,
+                            title=pid,
+                            statement="Task",
+                            sourcePlatform=SourcePlatform.CODEFORCES,
+                            sourceId=pid,
+                            license=License.OPENR1_ODC_BY,
+                            tier=DataTier.BULK,
+                            externalDifficulty="800",
+                        )
+                    )
+                    session.flush()
+                    verdict = (
+                        Verdict.AC
+                        if outcome == "AC"
+                        else (Verdict.WA, Verdict.TLE, Verdict.CE)[index % 3]
+                    )
+                    session.add(
+                        Submission(
+                            id=sid,
+                            learnerId="learner",
+                            problemId=pid,
+                            source=SourcePlatform.CODEFORCES,
+                            sourceSubmissionId=sid,
+                            originalLanguage=language,
+                            sourceStatusNorm=verdict,
+                            code="new",
+                            codeSizeBytes=index + 1,
+                        )
+                    )
+        session.flush()
+        session.add(
+            Submission(
+                id="skip",
+                learnerId="learner",
+                problemId="cf-0-AC-0",
+                source=SourcePlatform.CODEFORCES,
+                sourceSubmissionId="skip",
+                originalLanguage=Language.CPP,
+                sourceStatusNorm=Verdict.SKIPPED,
+                code="skip",
+                codeSizeBytes=4,
+            )
+        )
+    return session, MixedSampleOptions(7, "b" * 40, tmp_path)
+
+
+def snapshot(session):
+    with UnitOfWork(session, mode="request"):
+        return {
+            "sets": [
+                (s.id, s.role, s.parentSetId, s.randomSeed, s.scriptGitSha, s.manifest)
+                for s in session.scalars(
+                    select(EvalSet)
+                    .where(
+                        EvalSet.id.in_(["GOLD-v1", "CAL-0-v1", "CAL-A-v1", "CAL-B-v1"])
+                    )
+                    .order_by(EvalSet.id)
+                )
+            ],
+            "members": session.execute(
+                select(
+                    EvalSetMember.evalSetId,
+                    EvalSetMember.submissionId,
+                    EvalSetMember.langGroup,
+                    EvalSetMember.statusGroup,
+                    EvalSetMember.codeSizeTercile,
+                    EvalSetMember.errorPosition,
+                    EvalSetMember.sparseCell,
+                ).where(
+                    EvalSetMember.evalSetId.in_(
+                        ["GOLD-v1", "CAL-0-v1", "CAL-A-v1", "CAL-B-v1"]
+                    )
+                )
+            ).all(),
+            "rubric": session.get(QualityScore, "preserve-score").rubricConfigId,
+            "calibration": session.get(CalibrationRecord, "preserve-calibration").phase,
+        }
+
+
+def test_success_reproducibility_and_no_v1_mutations(corpus):
+    session, options = corpus
+    before = snapshot(session)
+    first = run_mixed_sample(session, replace(options, dry_run=True))
+    second = run_mixed_sample(session, replace(options, dry_run=True))
+    assert first["status"] == second["status"] == "dry_run"
+    assert first["sets"] == second["sets"]
+    assert first["population"]["excluded_SKIPPED"] == 1
+    assert all(
+        m["submission_id"] != "skip" for m in first["sets"]["GOLD-v2"]["members"]
+    )
+    result = run_mixed_sample(session, options)
+    assert result["status"] == "written"
+    assert result["gold_C_by_source"] == {"CODENET": 33}
+    assert all(cell["shortfall"] == 0 for cell in result["cells"])
+    assert snapshot(session) == before
+    with UnitOfWork(session, mode="request"):
+        assert session.scalar(select(func.count()).select_from(EvalSet)) == 8
+        for name, size in (
+            ("GOLD-v2", 200),
+            ("CAL-0-v2", 20),
+            ("CAL-C-v1", 40),
+            ("CAL-D-v1", 40),
+        ):
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(EvalSetMember)
+                    .where(EvalSetMember.evalSetId == name)
+                )
+                == size
+            )
+        assert session.get(EvalSet, "CAL-D-v1").role == EvalSetRole.CALD
+        assert ROLE_PHASE[EvalSetRole.CALD] == ("CAL-D", 4)
+        assert result["sets"]["CAL-C-v1"]["measurementNumber"] == 3
+        assert result["sets"]["CAL-D-v1"]["measurementNumber"] == 4
+    with pytest.raises(ValueError, match="immutable"):
+        run_mixed_sample(session, options)
+    assert snapshot(session) == before
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_shortfall_records_all_filter_stages_and_never_writes(corpus, dry_run):
+    session, options = corpus
+    with UnitOfWork(session, mode="request"):
+        session.query(Problem).filter(Problem.id.like("cf-1-AC-%")).update(
+            {Problem.externalDifficulty: "2000"}, synchronize_session=False
+        )
+    before = snapshot(session)
+    result = run_mixed_sample(session, replace(options, dry_run=dry_run))
+    assert result["status"] == "blocked_shortfall"
+    cell = next(
+        c
+        for c in result["cells"]
+        if (c["language_group"], c["outcome"]) == ("JAVA", "AC")
+    )
+    assert cell["target"] == cell["shortfall"] == 17
+    assert cell["warehouse_rows"] == cell["after_skipped"] == 35
+    assert (
+        cell["after_rating"]
+        == cell["after_unique_problem"]
+        == cell["selected_after_global_problem_uniqueness"]
+        == 0
+    )
+    assert all(
+        c["selected_after_global_problem_uniqueness"] <= c["target"]
+        for c in result["cells"]
+    )
+    assert result["sets"] == {}
+    assert (
+        json.loads(Path(result["manifest_path"]).read_text())["status"]
+        == "blocked_shortfall"
+    )
+    with UnitOfWork(session, mode="request"):
+        assert session.scalar(select(func.count()).select_from(EvalSet)) == 4
+    assert snapshot(session) == before
+
+
+def test_wrong_codenet_remainder_blocks(corpus):
+    session, options = corpus
+    with UnitOfWork(session, mode="request"):
+        session.query(EvalSetMember).filter_by(
+            evalSetId="GOLD-v1", submissionId="old-199"
+        ).delete()
+    report = run_mixed_sample(session, replace(options, dry_run=True))
+    assert report["status"] == "blocked_baseline"
+    assert report["codenet_remaining_count"] == 99
+    assert report["sets"] == {}
+
+
+def member(sid, problem, lang, status="AC"):
+    return MixedCandidate(sid, problem, "CODEFORCES", lang, lang, status, 1)
+
+
+def test_maximum_matching_avoids_false_deficits_and_is_reproducible():
+    candidates = [
+        member("a", "shared", "JAVA"),
+        member("b", "java-only", "JAVA"),
+        member("c", "shared", "PYTHON"),
+    ]
+    quotas = {("JAVA", "AC"): 1, ("PYTHON", "AC"): 1}
+    chosen, cells = match_openr1(candidates, 3, quotas)
+    assert len(chosen) == 2 and all(cell["shortfall"] == 0 for cell in cells.values())
+    assert len({m.problem_id for m in chosen}) == 2
+    random.Random(1).shuffle(candidates)
+    assert match_openr1(candidates, 3, quotas)[0] == chosen
+    _, cells = match_openr1(candidates[:1], 3, quotas)
+    assert sum(cell["shortfall"] for cell in cells.values()) == 1
+
+
+def test_global_one_problem_limit_reports_competing_cells():
+    candidates = [member("a", "same", "JAVA"), member("b", "same", "PYTHON")]
+    chosen, cells = match_openr1(
+        candidates, 4, {("JAVA", "AC"): 1, ("PYTHON", "AC"): 1}
+    )
+    assert len(chosen) == 1 and sum(c["shortfall"] for c in cells.values()) == 1
+
+
+def test_new_set_order_is_stable_per_rater_and_v1_unchanged(corpus):
+    session, options = corpus
+    run_mixed_sample(session, options)
+    with UnitOfWork(session, mode="request"):
+        a = ordered_submission_ids(session, "GOLD-v2", "hau")
+        b = ordered_submission_ids(session, "GOLD-v2", "khoi")
+        assert a != b and set(a) == set(b) and len(a) == 200
+        assert a == ordered_submission_ids(session, "GOLD-v2", "hau")
+        assert ordered_submission_ids(
+            session, "GOLD-v1", "hau"
+        ) == ordered_submission_ids(session, "GOLD-v1", "khoi")
+
+
+def test_relation_validation_rejects_overlap(corpus):
+    session, options = corpus
+    result = run_mixed_sample(session, replace(options, dry_run=True))
+    gold = [MixedCandidate(**m) for m in result["sets"]["GOLD-v2"]["members"]]
+    sets, rounds, remaining = draw_subsets(gold, 7)
+    sets["CAL-D-v1"][0] = sets["CAL-C-v1"][0]
+    with pytest.raises(ValueError):
+        validate_sets(sets, rounds, remaining)
+
+
+def test_cli_dry_run_emits_manifest_and_blocked_exit(corpus, app, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.labeling import mixed_cli
+
+    session, options = corpus
+    monkeypatch.setattr(mixed_cli, "db", SimpleNamespace(session=session))
+    with UnitOfWork(session, mode="request"):
+        session.query(Problem).filter(Problem.id.like("cf-1-AC-%")).update(
+            {Problem.externalDifficulty: "2000"}, synchronize_session=False
+        )
+    result = app.test_cli_runner().invoke(
+        args=[
+            "evalset",
+            "sample-gold-mixed",
+            "--seed",
+            "7",
+            "--git-sha",
+            "a" * 40,
+            "--manifests-dir",
+            str(options.manifests_dir),
+            "--dry-run",
+        ]
+    )
+    assert result.exit_code == 1
+    assert "blocked_shortfall" in result.output and "MANIFEST" in result.output
+    assert "EXCLUDED SKIPPED=1" in result.output and "all C members" in result.output
