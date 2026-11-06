@@ -20,7 +20,8 @@ from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.types import EvalSetRole, NaReason, ScorerType
 from app.scoring.indentation import analyze_indentation
 from app.scoring.repository import ScoringRepository
-from app.scoring.rubric import RUBRIC
+from app.scoring.rubric import CURRENT_RUBRIC as RUBRIC
+from app.scoring.rubric import load_rubric, rubric_view
 from app.scoring.schemas import (
     IndentationHints,
     RubricContext,
@@ -444,3 +445,17 @@ def rubric_context(current: tuple[CalibrationRecord, QualityScore] | None) -> Ru
     """Existing records keep their config; only first scores use current JSON."""
     version = RUBRIC["rubricConfigId"]
     return RubricContext(version, current[1].rubricConfigId if current else version)
+
+
+def rubric_for_record(current):
+    return rubric_view(rubric_context(current).record_config_id)
+
+
+def reference_rubric(version):
+    try:
+        result = rubric_view(version)
+        if version == "v1.3":
+            result["structured"] = load_rubric(version)
+        return result
+    except ValueError as error:
+        raise ScoringNotFound(version) from error

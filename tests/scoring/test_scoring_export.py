@@ -171,7 +171,7 @@ def test_export_exact_values_and_multiline_notes(web):
         "measurementNumber": "1",
         "raterId": "hau",
         "raterExperience": "2–3 năm",
-        "rubricVersion": "v1.2",
+        "rubricVersion": "v1.3",
         "B1_level": "1",
         "B1_naReason": "",
         "B2_level": "4",
@@ -273,7 +273,7 @@ def test_exported_correction_chain_passes_kappa(web, tmp_path, capsys):
     assert (out / "report.md").is_file()
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert report["parameters"]["n_before_exclusion"] == 2
-    assert report["parameters"]["rubricVersion"] == "v1.2"
+    assert report["parameters"]["rubricVersion"] == "v1.3"
     assert report["parameters"]["measurementNumber"] == "1"
     assert report["parameters"]["phase"] == "CAL-A"
 

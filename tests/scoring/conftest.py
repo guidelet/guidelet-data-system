@@ -27,8 +27,7 @@ SEEDS = ROOT / "seeds"
 @pytest.fixture
 def legacy_v11_score(monkeypatch):
     """Construct historical test data, then restore the real current rubric."""
-    from app.scoring.rubric import RUBRIC
-    from app.scoring.service import save_score
+    from app.scoring.service import RUBRIC, save_score
 
     def create(session, eval_set_id, submission_id, rater_id, form):
         with monkeypatch.context() as previous:

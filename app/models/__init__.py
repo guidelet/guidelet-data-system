@@ -12,6 +12,7 @@ from .label import (
     TechniqueTransfer,
     TechniqueUsage,
 )
+from .problem_symbols import ProblemSymbolLookup
 from .seed import (
     BaseTechnique,
     Concept,
@@ -23,6 +24,7 @@ from .seed import (
 from .warehouse import Learner, Problem, Submission, TestCase, TestResult
 
 __all__ = [
+    "ProblemSymbolLookup",
     "Concept",
     "ConceptPrerequisite",
     "BaseTechnique",

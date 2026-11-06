@@ -53,7 +53,13 @@ def test_v12_only_changes_two_notes_and_metadata():
         assert (new_notes if criterion == 'B1' else new_notes[1:]) == old_notes
 
 
-def test_first_score_uses_json_version_and_csv_keeps_schema(web):
+@pytest.fixture
+def legacy_v12_default(monkeypatch):
+    from app.scoring.service import RUBRIC as current_rubric
+    monkeypatch.setitem(current_rubric, 'rubricConfigId', 'v1.2')
+
+
+def test_v12_score_retains_version_and_csv_keeps_schema(web, legacy_v12_default):
     record = save_score(web.session, web.set_id, web.identifiers[0], 'hau', score_form())
     assert versions(web, record) == 'v1.2'
     assert rubric_context((record, web.session.get(QualityScore, record.qualityScoreId))).record_config_id == 'v1.2'
@@ -63,7 +69,7 @@ def test_first_score_uses_json_version_and_csv_keeps_schema(web):
 
 
 @pytest.mark.parametrize('role', [EvalSetRole.CAL0, EvalSetRole.CALA])
-def test_edit_legacy_draft_retains_version_and_ui_shows_both_versions(web, legacy_v11_score, role):
+def test_edit_legacy_draft_retains_version_and_ui_shows_record_rubric(web, legacy_v11_score, role):
     web.session.get(EvalSet, web.set_id).role = role
     record = legacy_v11_score(web.session, web.set_id, web.identifiers[0], 'hau', score_form(freeNotes='Legacy notes'))
     web.session.commit()
@@ -71,8 +77,12 @@ def test_edit_legacy_draft_retains_version_and_ui_shows_both_versions(web, legac
     login(web)
     page = web.client.get(score_path(web)).get_data(as_text=True)
     assert 'Bản ghi theo barem v1.1' in page
-    assert 'Nội dung tham khảo hiện hành: v1.2' in page
-    assert RUBRIC['criteria']['B2']['notes'][0] in page
+    assert 'Xem barem hiện hành (v1.3)' in page
+    source = (Path(__file__).parents[1] / 'fixtures/barem_v1_1_merged.md').read_text(encoding='utf-8')
+    assert next(line for line in source.splitlines() if line.startswith('Phiên bản:')) in page
+    assert RUBRIC['criteria']['B2']['notes'][0] not in page
+    from app.scoring.rubric import CURRENT_RUBRIC
+    assert CURRENT_RUBRIC['criteria']['B1']['questions'][5]['text'] not in page
     assert 'Legacy notes' in page
     assert versions(web, record) == 'v1.1'  # GET did not relabel the record.
     updated = save_score(web.session, web.set_id, web.identifiers[0], 'hau', score_form(freeNotes='Edited legacy notes'))
@@ -104,13 +114,13 @@ def test_csv_can_report_legacy_and_current_versions_in_one_set(web, legacy_v11_s
     legacy_v11_score(web.session, web.set_id, web.identifiers[0], 'hau', score_form())
     save_score(web.session, web.set_id, web.identifiers[1], 'hau', score_form())
     rows = list(csv.DictReader(io.StringIO(export_scores_csv(web.session, web.set_id, 'hau', 'hau').decode('utf-8-sig'))))
-    assert {row['rubricVersion'] for row in rows} == {'v1.1', 'v1.2'}
+    assert {row['rubricVersion'] for row in rows} == {'v1.1', 'v1.3'}
 
 
 def test_missing_current_seed_blocks_new_score_but_not_legacy_edit(web, legacy_v11_score):
     old = legacy_v11_score(web.session, web.set_id, web.identifiers[0], 'hau', score_form())
-    web.session.execute(delete(RubricWeight).where(RubricWeight.rubricConfigId == 'v1.2'))
-    with pytest.raises(ScoringRejected, match='barem v1.2; cần chạy seed load'):
+    web.session.execute(delete(RubricWeight).where(RubricWeight.rubricConfigId == 'v1.3'))
+    with pytest.raises(ScoringRejected, match='barem v1.3; cần chạy seed load'):
         save_score(web.session, web.set_id, web.identifiers[1], 'hau', score_form())
     assert set(effective_records(web.session, web.set_id, 'hau')) == {web.identifiers[0]}
     assert save_score(web.session, web.set_id, web.identifiers[0], 'hau', score_form()).id == old.id
@@ -118,7 +128,8 @@ def test_missing_current_seed_blocks_new_score_but_not_legacy_edit(web, legacy_v
 
 
 def test_version_is_read_from_shared_json_not_hardcoded(web, monkeypatch):
-    monkeypatch.setitem(RUBRIC, 'rubricConfigId', 'v1.0')
+    from app.scoring.service import RUBRIC as current_rubric
+    monkeypatch.setitem(current_rubric, 'rubricConfigId', 'v1.0')
     record = save_score(web.session, web.set_id, web.identifiers[0], 'hau', score_form())
     assert versions(web, record) == 'v1.0'
 
