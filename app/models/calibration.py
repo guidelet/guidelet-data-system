@@ -58,16 +58,19 @@ class CalibrationRecord(db.Model):
 
     __table_args__ = (
         CheckConstraint(
-            "phase IN ('CAL-A','CAL-B','CAL-C','GOLD','SMOKE')",
+            "phase IN ('CAL-A','CAL-B','CAL-C','CAL-D','GOLD','SMOKE')",
             name="phase",
         ),
         CheckConstraint(
-            '"measurementNumber" BETWEEN 1 AND 3',
+            '("measurementNumber" BETWEEN 1 AND 3) OR '
+            '(phase = \'CAL-D\' AND "measurementNumber" = 4)',
             name="measurement_number",
         ),
         CheckConstraint(
-            "(phase IN ('CAL-A','CAL-B','CAL-C')) "
-            '= ("measurementNumber" IS NOT NULL)',
+            "(phase IN ('CAL-A','CAL-B','CAL-C') AND "
+            '"measurementNumber" IS NOT NULL AND "measurementNumber" BETWEEN 1 AND 3) '
+            'OR (phase = \'CAL-D\' AND "measurementNumber" IS NOT NULL AND "measurementNumber" = 4) '
+            "OR (phase IN ('GOLD','SMOKE') AND \"measurementNumber\" IS NULL)",
             name="phase_measurement",
         ),
     )

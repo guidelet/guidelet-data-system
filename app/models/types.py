@@ -86,6 +86,7 @@ class EvalSetRole(enum.Enum):
     CALA = "CALA"
     CALB = "CALB"
     CALC = "CALC"
+    CALD = "CALD"
 
 
 class TestKind(enum.Enum):
