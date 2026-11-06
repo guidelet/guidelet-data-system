@@ -54,8 +54,10 @@ class EvalSetMember(db.Model):
     codeSizeTercile: Mapped[int] = mapped_column(SmallInteger)
     errorPosition: Mapped[str] = mapped_column(Text)
     sparseCell: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    round: Mapped[int | None] = mapped_column(SmallInteger)
 
     __table_args__ = (
+        CheckConstraint('"round" IS NULL OR "round" IN (1, 2)', name="round"),
         CheckConstraint(
             "\"langGroup\" IN ('C_CPP','JAVA','PYTHON')", name="lang_group"
         ),

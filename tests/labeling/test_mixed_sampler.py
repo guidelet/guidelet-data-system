@@ -14,6 +14,7 @@ from app.labeling.mixed_sampling import (
     QUOTAS,
     REDISTRIBUTED_QUOTAS,
     MixedCandidate,
+    assign_fixed_rounds,
     draw_subsets,
     match_openr1,
     redistribution_policy,
@@ -259,6 +260,25 @@ def test_success_reproducibility_and_no_v1_mutations(corpus):
             )
         assert session.get(EvalSet, "CAL-D-v1").role == EvalSetRole.CALD
         assert ROLE_PHASE[EvalSetRole.CALD] == ("CAL-D", 4)
+        for name in ("GOLD-v2", "CAL-0-v2", "CAL-C-v1", "CAL-D-v1"):
+            assert mixed_repository.member_round_mismatches(session, name) == []
+        for name in ("CAL-C-v1", "CAL-D-v1"):
+            for number in (1, 2):
+                rows = mixed_repository.members_for_round(session, name, number)
+                assert len(rows) == 20 and all(row.round == number for row in rows)
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(EvalSetMember)
+                .where(
+                    EvalSetMember.evalSetId.in_(
+                        ["GOLD-v1", "CAL-0-v1", "CAL-A-v1", "CAL-B-v1"]
+                    ),
+                    EvalSetMember.round.is_not(None),
+                )
+            )
+            == 0
+        )
         assert result["sets"]["CAL-C-v1"]["measurementNumber"] == 3
         assert result["sets"]["CAL-D-v1"]["measurementNumber"] == 4
     with pytest.raises(ValueError, match="immutable"):
@@ -526,3 +546,94 @@ def test_cli_explicit_approved_redistribution_flag(corpus, app, monkeypatch):
         in response.output
     )
     assert "PYTHON|NOT_AC | 30" in response.output
+
+
+def test_fixed_rounds_balance_actual_languages_and_do_not_change_membership():
+    from collections import Counter
+
+    specs = [
+        ("CODENET", "C", 5),
+        ("CODENET", "CPP", 5),
+        ("CODENET", "JAVA", 5),
+        ("CODENET", "PYTHON", 5),
+        ("CODEFORCES", "CPP", 9),
+        ("CODEFORCES", "JAVA", 3),
+        ("CODEFORCES", "PYTHON", 8),
+    ]
+    pool = [
+        MixedCandidate(
+            f"{source}-{language}-{index}",
+            f"p-{source}-{language}-{index}",
+            source,
+            language,
+            "C_CPP" if language in ("C", "CPP") else language,
+            "AC" if index % 2 else "ERR",
+            index % 3 + 1,
+        )
+        for source, language, size in specs
+        for index in range(size)
+    ]
+    first = assign_fixed_rounds(pool, random.Random(20261106))
+    second = assign_fixed_rounds(list(reversed(pool)), random.Random(20261106))
+    assert {m.submission_id: m.round for m in first} == {
+        m.submission_id: m.round for m in second
+    }
+    assert {m.submission_id for m in first} == {m.submission_id for m in pool}
+    assert Counter(m.round for m in first) == {1: 20, 2: 20}
+    assert Counter((m.source, m.round) for m in first) == {
+        (source, number): 10
+        for source in ("CODENET", "CODEFORCES")
+        for number in (1, 2)
+    }
+    for source, language, _ in specs:
+        for outcome in ("AC", "NOT_AC"):
+            counts = Counter(
+                m.round
+                for m in first
+                if (m.source, m.language, m.binary_cell[1])
+                == (source, language, outcome)
+            )
+            assert abs(counts[1] - counts[2]) <= 1
+
+
+@pytest.mark.parametrize("bad", ["missing", "19/21", "other_role"])
+def test_service_rejects_invalid_fixed_round_membership(corpus, bad):
+    session, options = corpus
+    plan = run_mixed_sample(session, replace(options, dry_run=True))
+    gold = [MixedCandidate(**m) for m in plan["sets"]["GOLD-v2"]["members"]]
+    sets, rounds, remaining = draw_subsets(gold, options.seed)
+    if bad == "missing":
+        sets["CAL-C-v1"][0] = replace(sets["CAL-C-v1"][0], round=None)
+    elif bad == "19/21":
+        index = next(i for i, m in enumerate(sets["CAL-C-v1"]) if m.round == 1)
+        sets["CAL-C-v1"][index] = replace(sets["CAL-C-v1"][index], round=2)
+    else:
+        sets["GOLD-v2"][0] = replace(sets["GOLD-v2"][0], round=1)
+    with pytest.raises(ValueError, match="round"):
+        validate_sets(sets, rounds, remaining)
+
+
+def test_round_manifest_column_mismatch_is_detected(corpus):
+    session, options = corpus
+    run_mixed_sample(session, options)
+    with UnitOfWork(session, mode="request"):
+        row = mixed_repository.members_for_round(session, "CAL-C-v1", 1)[0]
+        identifier = row.submissionId
+        row.round = 2
+        session.flush()
+        assert mixed_repository.member_round_mismatches(session, "CAL-C-v1") == [
+            identifier
+        ]
+
+
+def test_creation_rolls_back_on_round_manifest_column_mismatch(corpus, monkeypatch):
+    session, options = corpus
+    before = snapshot(session)
+    monkeypatch.setattr(
+        mixed_repository, "member_round_mismatches", lambda *args: ["injected-mismatch"]
+    )
+    with pytest.raises(ValueError, match="differ from manifest"):
+        run_mixed_sample(session, options)
+    with UnitOfWork(session, mode="request"):
+        assert session.scalar(select(func.count()).select_from(EvalSet)) == 4
+    assert snapshot(session) == before

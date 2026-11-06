@@ -173,6 +173,14 @@ def run_mixed_sample(session, options):
                         "C_note": report["C_note"],
                         "quota_policy": report["quota_policy"],
                         "sampling_cells": report["cells"],
+                        "round_assignment": {
+                            "seed": options.seed,
+                            "strata": ["source", "language", "AC/NOT_AC"],
+                            "odd_remainders": "alternate rounds using a separate seeded RNG",
+                            "fixed_for_all_raters": True,
+                        }
+                        if name in ("CAL-C-v1", "CAL-D-v1")
+                        else None,
                     }
                     if name == "CAL-0-v2":
                         manifests[name]["practiceRound"] = rounds
@@ -191,12 +199,20 @@ def run_mixed_sample(session, options):
                 )
                 if options.dry_run:
                     report["status"] = "dry_run"
+                    report["round_column_manifest_mismatches"] = None
                 else:
                     for name in manifests:
                         manifests[name]["sampling_cells"] = report["cells"]
                         manifests[name]["population"] = population
-                    repository.write_new_sets(
-                        session, sets, manifests, options.seed, options.git_sha, set()
+                    report["round_column_manifest_mismatches"] = (
+                        repository.write_new_sets(
+                            session,
+                            sets,
+                            manifests,
+                            options.seed,
+                            options.git_sha,
+                            set(),
+                        )
                     )
                     report["status"] = "written"
     except Exception as error:

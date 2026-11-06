@@ -1,5 +1,22 @@
 # GOLD-v2 và CAL-C/CAL-D
 
+## Round cố định CAL-C và CAL-D
+
+Migration add-only `d13600000004` (sau CHECK migration) thêm cột nullable
+`EvalSetMember.round`, CHECK NULL hoặc 1/2, không backfill member cũ.
+CAL-C/D có round cố định dùng chung cho mọi người chấm, mỗi round đúng 20.
+Gán sau khi chọn thành viên, bằng RNG riêng seed 20261106: chia đều tối đa
+trong từng ô nguồn × ngôn ngữ thực tế (C và CPP tách riêng) × AC/không AC;
+ô lẻ luân phiên phần dư giữa hai round. Việc này không đổi membership đã chọn.
+
+Manifest lưu members[].round; khi tạo tập, service từ chối thiếu round hoặc
+19/21, và yêu cầu vai trò khác để NULL. Repository lưu cột rồi đối chiếu với
+manifest trong transaction; sai khác thì rollback. Hàm members_for_round
+cung cấp membership cố định theo tập/round cho PR 4. PR 4 sẽ chỉ xáo bên trong
+từng round theo người chấm, không trộn giữa round. Dry-run chưa tạo tập nên
+không khẳng định đã đối chiếu cột production; chỉ có bằng chứng test dev về
+sai khác bằng 0. Downgrade từ chối nếu cột round đã có giá trị.
+
 ## Phương án bù đã duyệt 06/11/2026
 
 Bật tường minh `--redistribute-same-verdict` để áp đúng quota sau bù:

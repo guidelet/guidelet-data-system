@@ -2,7 +2,7 @@
 
 import random
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.labeling.gold_sampler import (
     LANG_GROUP_OF,
@@ -99,6 +99,7 @@ class MixedCandidate:
     status_group: str
     code_size_tercile: int
     error_position: str = "UNSTABLE"
+    round: int | None = None
 
     @property
     def binary_cell(self):
@@ -318,7 +319,35 @@ def draw_subsets(gold, seed):
             chosen = pick_covering(pools[source], 20, rng)
             sets[name].extend(chosen)
             pools[source] = [m for m in pools[source] if m not in chosen]
+    round_rng = random.Random(seed)
+    for name in ("CAL-C-v1", "CAL-D-v1"):
+        sets[name] = assign_fixed_rounds(sets[name], round_rng)
     return sets, rounds, [m for pool in pools.values() for m in pool]
+
+
+def assign_fixed_rounds(members, rng):
+    """Split each source x actual language x binary-outcome cell maximally evenly.
+
+    Odd remainders alternate across rounds; a separate RNG preserves the
+    already selected membership and makes the rounds shared by all raters.
+    """
+    buckets = defaultdict(list)
+    for member in sorted(members, key=lambda m: m.submission_id):
+        buckets[(member.source, member.language, member.binary_cell[1])].append(member)
+    assignments = {}
+    extra_round = rng.choice((1, 2))
+    for cell in sorted(buckets):
+        pool = buckets[cell]
+        rng.shuffle(pool)
+        half = len(pool) // 2
+        for index, member in enumerate(pool[: 2 * half]):
+            assignments[member.submission_id] = 1 if index < half else 2
+        if len(pool) % 2:
+            assignments[pool[-1].submission_id] = extra_round
+            extra_round = 3 - extra_round
+    return [
+        replace(member, round=assignments[member.submission_id]) for member in members
+    ]
 
 
 def validate_sets(sets, rounds, remaining, quotas=None):
@@ -329,6 +358,27 @@ def validate_sets(sets, rounds, remaining, quotas=None):
             raise ValueError(message)
 
     gold = sets["GOLD-v2"]
+    for name, members in sets.items():
+        if name in ("CAL-C-v1", "CAL-D-v1"):
+            require(
+                all(m.round in (1, 2) for m in members),
+                f"{name} requires a fixed round for every member",
+            )
+            require(
+                Counter(m.round for m in members) == {1: 20, 2: 20},
+                f"{name} must have exactly 20 members per round",
+            )
+            split = defaultdict(Counter)
+            for m in members:
+                split[(m.source, m.language, m.binary_cell[1])][m.round] += 1
+            require(
+                all(abs(counts[1] - counts[2]) <= 1 for counts in split.values()),
+                f"{name} rounds must balance source/language/outcome cells",
+            )
+        else:
+            require(
+                all(m.round is None for m in members), f"{name} must leave round NULL"
+            )
     gold_ids = {m.submission_id for m in gold}
     require(
         len(gold) == len(gold_ids) == 200,
