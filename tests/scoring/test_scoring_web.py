@@ -121,7 +121,7 @@ def test_immediate_rubric_and_saved_score(web):
     assert "&lt;script&gt;" in html
     assert "<script>alert(" not in html
 
-    assert "Barem v1.2" in html
+    assert "Barem v1.3" in html
     assert html.count('class="criterion-scope"') == 3
     assert 'class="criterion-notes"' not in html
     assert '<section class="drawer-criterion" data-criterion="B1">' in html

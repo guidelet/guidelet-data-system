@@ -1,0 +1,102 @@
+"""Generate structured content exclusively from the verbatim Markdown tables."""
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from app.scoring.rubric_schema import RubricV13
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "docs/barem/barem_v1.3.md"
+OUTPUT = Path(__file__).with_name("scoring_rubric_v1.3.json")
+
+
+def table(section):
+    rows = [list(map(str.strip, line.strip().strip("|").split("|"))) for line in section.splitlines() if line.startswith("|")]
+    return [row for row in rows[2:] if not all(re.fullmatch(r"[-:]+", cell) for cell in row)]
+
+
+def section(text, heading):
+    found = re.search(r"^### " + re.escape(heading) + r"[^\n]*\n(.*?)(?=^### |\Z)", text, re.M | re.S)
+    if found is None:
+        raise ValueError(f"Missing source heading: {heading}")
+    return found[1]
+
+
+def compile_source(path=SOURCE):
+    content = path.read_text(encoding="utf-8")
+    intro = content.split("## B1.", 1)[0]
+    data = {
+        "version": "v1.3", "rubricConfigId": "v1.3",
+        "source_path": "docs/barem/barem_v1.3.md",
+        "source_sha256": hashlib.sha256(content.encode()).hexdigest(),
+        "introduction": [line for line in intro.splitlines() if line and not line.startswith(("#", "---"))],
+        "parameters": {},
+        "criteria": {}, "language_conventions": [], "decisions": [],
+        "problem_symbols_source": "seeds/problem_symbols_v1.3.json",
+    }
+    question_types = {
+        "B1": [["number"], ["single_choice", "items_with_lines"], ["boolean"], ["boolean"], ["number", "boolean"], ["boolean"]],
+        "B2": [["labeled_names"], ["labeled_names"], ["boolean", "items_with_lines"]],
+    }
+    for identifier in ("B1", "B2", "B3"):
+        match = re.search(r"^## " + identifier + r"\. ([^\n]+)\n(.*?)(?=^## |\Z)", content, re.M | re.S)
+        title, body = match.groups()
+        scope = section(body, "Phạm vi")
+        definitions = []
+        for i, row in enumerate(table(section(body, "Định nghĩa")), 1):
+            definitions.append({"id": f"{identifier}.D{i}", "term": row[0], "meaning": row[1], "counts": row[1] if len(row) == 3 else "", "does_not_count": row[2] if len(row) == 3 else ""})
+        questions, items = [], []
+        qsection = section(body, "Câu hỏi")
+        if identifier == "B3":
+            heading = re.search(r"^### Câu hỏi — (.+)$", body, re.M)[1]
+            questions = [{"id": "Q1", "text": heading, "answer": heading, "answer_types": ["items_with_lines"]}]
+            groups = {"Hệ thống": "systemic", "Cục bộ": "local", "Chỉ ngăn mức 4": "blocks_level_4"}
+            for text, group in table(qsection):
+                mid, item_text = text.split(". ", 1)
+                items.append({"id": mid, "text": item_text, "group": groups[group], "group_text": group})
+            for row in table(section(body, "Quy ước kiểu chữ theo ngôn ngữ")):
+                data["language_conventions"].append(dict(zip(("language", "variables_functions", "classes", "constants", "notes"), row, strict=True)))
+        else:
+            for i, row in enumerate(table(qsection)):
+                questions.append({"id": row[0], "text": row[1], "answer": row[2], "answer_types": question_types[identifier][i]})
+        # Anchors follow the level table without a separate ### heading.
+        level_section = section(body, "Mức")
+        level_part, anchor_part = level_section.split("**Ví dụ neo", 1)
+        levels = [{"id": row[0].strip("*"), "when": row[1], "not_when": row[2], "evidence_required": row[3] != "Không cần", "evidence": row[3]} for row in table(level_part)]
+        anchors = [{"id": f"{identifier}.A{i}", "example": row[0], "submissions": row[1], "meaning": row[2]} for i, row in enumerate(table(anchor_part), 1)]
+        preamble = [line for line in level_part.splitlines() if line and not line.startswith("|")]
+        scope_rows = table(scope)
+        data["criteria"][identifier] = {
+            "id": identifier, "title": title, "scope": {"scored": [r[0] for r in scope_rows], "not_scored": [r[1] for r in scope_rows]},
+            "rules": [line[2:] for line in scope.splitlines() if line.startswith("- ")],
+            "definitions": definitions, "questions": questions, "levels": levels, "anchors": anchors, "items": items,
+            "level_preamble": "\n".join(preamble),
+        }
+    data["criteria"]["B4"] = {"id": "B4", "title": "B4", "scope": {"scored": [], "not_scored": [data["introduction"][1]]}, "rules": [], "definitions": [], "questions": [], "levels": [], "anchors": [], "unavailable_reason": "NO_TEST_DATA"}
+    decision_section = content.split("## Các điểm đã chốt", 1)[1]
+    data["decisions"] = [dict(zip(("id", "topic", "chosen", "rejected"), row, strict=True)) for row in table(decision_section)]
+    decisions = {row["id"]: row["chosen"] for row in data["decisions"]}
+    data["parameters"] = {
+        "na_max_code_lines": int(re.search(r"≤ (\d+) dòng code", decisions["D1"])[1]),
+        "code_line_exclusions": ["blank", "braces_only", "include_import_using_package", "comments_only", "competition_template"],
+        "b2_level1_ratio": 1 / int(re.search(r"N/(\d+)", decisions["D2"])[1]),
+        "b2_level1_operator": re.search(r"K ([><]) N/", decisions["D2"])[1],
+        "b2_level2_min_uninformative_names": int(re.search(r"(\d+) ≤ K", decisions["D2"])[1]),
+        "dead_code_level2_max_sites": int(re.search(r"(\d+) chỗ", decisions["D3"])[1]),
+        "level_count": int(re.search(r"\d+", decisions["D5"])[0]),
+        "template_excluded_from": ["B1_code_lines", "B3_dead_code"],
+        "misleading_name_level": int(re.search(r"mức (\d+)", decisions["D7"])[1]),
+        "hard_expression_criterion": re.search(r"B\d", decisions["D8"])[0],
+        "hard_expression_level": int(re.search(r"mức (\d+)", decisions["D8"])[1]),
+    }
+    return RubricV13.model_validate(data)
+
+
+def generate():
+    value = compile_source()
+    OUTPUT.write_text(json.dumps(value.model_dump(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    generate()

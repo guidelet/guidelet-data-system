@@ -11,6 +11,7 @@ from .labeling.mixed_cli import sample_gold_mixed
 from .scoring.audit_cli import scoring_audit_indentation
 from .scoring.auth import scoring_cli
 from .scoring.routes import scoring
+from .scoring.rubric_cli import rubric_cli
 from .seeding.seed_loader import seed_cli
 from .warehouse.loader import warehouse_cli
 from .warehouse.openr1.cli import check_openr1, load_openr1
@@ -36,6 +37,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.cli.add_command(evalset_cli)
     evalset_cli.add_command(sample_gold_mixed)
     app.cli.add_command(scoring_cli)
+    app.cli.add_command(rubric_cli)
     app.cli.add_command(scoring_audit_indentation)
     app.register_blueprint(scoring)
 

@@ -15,8 +15,9 @@
 </nav>
 <p class="submission-title">{{ submission.id }}</p>
 {% if rubric_info is defined %}
-<p class="submission-title">Barem {{ rubric_info.record_config_id }}{% if rubric_info.is_legacy %} · Bản ghi theo barem {{ rubric_info.record_config_id }} · Nội dung tham khảo hiện hành: {{ rubric.version }}{% endif %}</p>
+<p class="submission-title">Barem {{ rubric_info.record_config_id }}{% if rubric_info.is_legacy %} · Bản ghi theo barem {{ rubric_info.record_config_id }}{% endif %} · <a href="{{ url_for('scoring.rubric_reference', version=rubric_info.current_config_id) }}" target="_blank" rel="noopener">Xem barem hiện hành ({{ rubric_info.current_config_id }})</a></p>
 {% endif %}
+{% if rubric.source_notice %}<p class="submission-title">{{ rubric.source_notice }}</p>{% endif %}
 {% if submitted %}<p class="notice">Tập đã nộp — lưu sẽ tạo bản sửa mới</p>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <style>{{ highlight_css }}</style>

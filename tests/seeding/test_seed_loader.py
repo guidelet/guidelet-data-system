@@ -1,5 +1,6 @@
 """Seed integration tests use the Alembic-built PostgreSQL test database."""
 
+import json
 from copy import deepcopy
 from pathlib import Path
 
@@ -42,8 +43,21 @@ def test_seed_load_twice_is_unchanged(app, seed_session):
     assert len(before["base_technique"]) == 172
     assert len(before["concept"]) == 46
     assert len(before["criterion"]) == 4
-    assert len(before["rubric_config"]) == 3
-    assert len(before["rubric_weight"]) == 12
+    baseline = json.loads((SOURCE.parent / "tests/fixtures/rubric_seed_before_v13.json").read_text(encoding="utf-8"))
+    assert baseline["base_sha"] == "14aaf5e3926296d2a66d4deaa722bcfb81b19aba"
+    old_versions = {"v1.0", "v1.1", "v1.2"}
+    old_configs = [tuple(row) for row in before["rubric_config"] if row[0] in old_versions]
+    old_weights = [tuple(row) for row in before["rubric_weight"] if row[0] in old_versions]
+    assert len(old_configs) == 3
+    assert len(old_weights) == 12
+    assert old_configs == [tuple(row) for row in baseline["rubric_config"]]
+    assert old_weights == [tuple(row) for row in baseline["rubric_weight"]]
+    assert len(before["rubric_config"]) == 4
+    assert len(before["rubric_weight"]) == 16
+    assert [tuple(row) for row in before["rubric_weight"] if row[0] == "v1.3"] == [
+        ("v1.3", "B1", 1.5), ("v1.3", "B2", 1.0),
+        ("v1.3", "B3", 0.5), ("v1.3", "B4", 1.0),
+    ]
 
 
 def test_dry_run_does_not_write(app, seed_session):

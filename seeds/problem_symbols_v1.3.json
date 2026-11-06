@@ -1,0 +1,141 @@
+[
+  {
+    "problem_id": "codenet-p02257",
+    "title": "Prime Numbers",
+    "symbols": [
+      "N"
+    ],
+    "source_text": "`N`",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02258",
+    "title": "Maximum Profit",
+    "symbols": [
+      "n",
+      "R",
+      "R_t"
+    ],
+    "source_text": "`n`, `R` (R_t)",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02268",
+    "title": "Search II (Binary Search)",
+    "symbols": [
+      "n",
+      "S",
+      "q",
+      "T"
+    ],
+    "source_text": "`n`, `S`, `q`, `T`",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02269",
+    "title": "Dictionary",
+    "symbols": [
+      "n",
+      "str",
+      "insert",
+      "find"
+    ],
+    "source_text": "`n`, `str`, lệnh `insert`, `find`",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02393",
+    "title": "Sorting Three Numbers",
+    "symbols": [
+      "a",
+      "b",
+      "c"
+    ],
+    "source_text": "`a`, `b`, `c`",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02396",
+    "title": "Print Test Cases",
+    "symbols": [
+      "x",
+      "i"
+    ],
+    "source_text": "`x`, `i` (Case i)",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02398",
+    "title": "How Many Divisors",
+    "symbols": [
+      "a",
+      "b",
+      "c"
+    ],
+    "source_text": "`a`, `b`, `c`",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02401",
+    "title": "Simple Calculator",
+    "symbols": [
+      "a",
+      "op",
+      "b"
+    ],
+    "source_text": "`a`, `op`, `b`",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02408",
+    "title": "Finding Missing Cards",
+    "symbols": [
+      "n",
+      "S",
+      "H",
+      "C",
+      "D"
+    ],
+    "source_text": "`n`, chất `S`, `H`, `C`, `D`, số",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02412",
+    "title": "How many ways?",
+    "symbols": [
+      "n",
+      "x"
+    ],
+    "source_text": "`n`, `x`",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02417",
+    "title": "Counting Characters",
+    "symbols": [],
+    "source_text": "—",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  },
+  {
+    "problem_id": "codenet-p02418",
+    "title": "Ring",
+    "symbols": [
+      "s",
+      "p"
+    ],
+    "source_text": "`s`, `p`",
+    "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
+    "verified": false
+  }
+]

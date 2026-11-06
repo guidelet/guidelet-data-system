@@ -21,7 +21,7 @@ from flask.typing import ResponseReturnValue
 from werkzeug.security import check_password_hash
 
 from app.extensions import db
-from app.scoring.display import FORMATTER, RUBRIC, highlighted_code
+from app.scoring.display import FORMATTER, highlighted_code
 from app.scoring.export import (
     ExportForbidden,
     export_scores_csv,
@@ -38,7 +38,9 @@ from app.scoring.service import (
     indentation_hints,
     ordered_submission_ids,
     previous_experience,
+    reference_rubric,
     rubric_context,
+    rubric_for_record,
     saved_form,
     score_subject,
     scoring_navigation,
@@ -257,13 +259,22 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         highlighted=highlighted_code(submission.code, submission.originalLanguage),
         hints=indentation_hints(submission.code, submission.originalLanguage),
         line_numbers=range(1, submission.code.count("\n") + 2),
-        rubric=RUBRIC,
+        rubric=rubric_for_record(current),
         rubric_info=rubric_context(current),
         highlight_css=FORMATTER.get_style_defs(".source-code"),
         values=values,
         submitted=current is not None and current[0].submittedAt is not None,
         error=error,
     ), status
+
+
+@scoring.get("/rubric/<version>")
+def rubric_reference(version: str) -> ResponseReturnValue:
+    try:
+        rubric = reference_rubric(version)
+    except ScoringNotFound:
+        abort(404)
+    return render_template("scoring/rubric_reference.html", rubric=rubric)
 
 @scoring.get("/<eval_set_id>/<submission_id>/original")
 def original_code(eval_set_id: str, submission_id: str) -> ResponseReturnValue:
