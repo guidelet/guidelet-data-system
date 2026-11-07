@@ -200,3 +200,9 @@ def test_compact_save_keeps_override_out_of_legacy_rationale_column(web):
     assert record.checklist['criteria']['B1']['override_reason'] == 'Human decision'
     assert all(row.rationale is None for row in web.session.scalars(
         select(CriterionScore).where(CriterionScore.qualityScoreId == record.qualityScoreId)))
+
+    login(web)
+    page = web.client.get(score_path(web)).get_data(as_text=True)
+    assert 'name="B1_override_reason">Human decision</textarea>' in page
+    assert '"suggested": "N/A"' in page
+    assert '"selection_mode": "manual"' in page
