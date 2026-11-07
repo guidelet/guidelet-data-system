@@ -56,7 +56,7 @@ def read_csv(response):
         io.StringIO(response.data.decode("utf-8-sig"), newline="")
     )
     assert reader.fieldnames[:len(COLUMNS)] == list(COLUMNS)
-    assert reader.fieldnames[len(COLUMNS):] == ["source", "B1_suggested", "B2_suggested", "B3_suggested", "override_reason", "checklist", "round"]
+    assert reader.fieldnames[len(COLUMNS):] == ["source", "B1_suggested", "B2_suggested", "B3_suggested", "override_reason", "checklist", "round", "conditions_B1", "conditions_B2", "conditions_B3"]
     return list(reader)
 
 

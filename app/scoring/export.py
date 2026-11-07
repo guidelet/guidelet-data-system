@@ -49,6 +49,9 @@ CSV_COLUMNS = (
     "override_reason",
     "checklist",
     "round",
+    "conditions_B1",
+    "conditions_B2",
+    "conditions_B3",
 )
 
 
@@ -154,8 +157,9 @@ def export_scores_csv(session: Session, eval_set_id: str, rater_id: str, viewer_
         round_number = member.round if eval_set.role in (EvalSetRole.CALC, EvalSetRole.CALD) else eval_set.manifest.get("practiceRound", {}).get(submission.id) if eval_set.role == EvalSetRole.CAL0 else None
         row.update({"source": submission.source.value, "round": round_number or "",
                     "checklist": json.dumps(checklist, ensure_ascii=False, sort_keys=True) if checklist else "",
-                    "override_reason": json.dumps({key: val["override_reason"] for key, val in checklist["criteria"].items()}, ensure_ascii=False) if checklist else ""})
-        row.update({f"{key}_suggested": checklist["criteria"][key]["suggested"] if checklist else "" for key in ("B1", "B2", "B3")})
+                    "override_reason": json.dumps({key: val["override_reason"] for key, val in checklist["criteria"].items() if "override_reason" in val}, ensure_ascii=False) if checklist else ""})
+        row.update({f"{key}_suggested": checklist["criteria"][key].get("suggested", "") if checklist else "" for key in ("B1", "B2", "B3")})
+        row.update({f"conditions_{key}": json.dumps(checklist["criteria"][key]["conditions"], ensure_ascii=False) if checklist and checklist.get("schema_version") == 3 else "" for key in ("B1", "B2", "B3")})
         writer.writerow(row)
 
     return output.getvalue().encode("utf-8-sig")

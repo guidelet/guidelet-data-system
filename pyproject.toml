@@ -1,7 +1,7 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-markers = ["browser: local Playwright integration; skipped without configured Node/browser runtime"]
+markers = ["conditions: current schema 3 UI and server integration", "browser: local Playwright integration; skipped without configured Node/browser runtime"]
 
 [tool.ruff]
 target-version = "py312"

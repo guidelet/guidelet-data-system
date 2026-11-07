@@ -1,6 +1,10 @@
 """Additive source descriptions and per-question agreement; kappa is unchanged."""
 import json
 
+from pipelines.calibration.condition_report import (
+    condition_agreement,
+    condition_payload,
+)
 from pipelines.calibration.inputs import InputError
 from pipelines.calibration.metrics import (
     confusion_matrix,
@@ -19,6 +23,9 @@ def question_answers(row):
     try:
         payload = json.loads(raw)
         if payload is None:
+            return {}
+        if payload.get("schema_version") == 3:
+            condition_payload(row)
             return {}
         if payload["version"] != "v1.3":
             raise ValueError("unknown checklist version")
@@ -79,4 +86,4 @@ def extended_descriptives(a, b, ids):
         agreement = ExactQuestionAgreement().compute(pairs)
         questions.append({"question": key, "n": len(pairs), "missing_pairs": len(ids)-len(pairs), "same": same, "agreement_pct": 100*agreement if agreement is not None else None})
     other = {source: sum(a[sid].get("source") == source for sid in ids) for source in sorted({a[sid].get("source", "") for sid in ids} - {"CODENET", "CODEFORCES", ""})}
-    return {**({"source_descriptives": sources, "other_source_counts": other} if present else {}), **({"question_agreement": questions} if keys else {})}
+    return {**condition_agreement(a, b, ids), **({"source_descriptives": sources, "other_source_counts": other} if present else {}), **({"question_agreement": questions} if keys else {})}
