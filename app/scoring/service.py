@@ -20,6 +20,7 @@ from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.types import EvalSetRole, NaReason, ScorerType
 from app.scoring.checklist import build_checklist
+from app.scoring.compact import prepare_score, uses_compact
 from app.scoring.indentation import analyze_indentation
 from app.scoring.repository import ScoringRepository
 from app.scoring.rubric import CURRENT_RUBRIC as RUBRIC
@@ -280,16 +281,20 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
             raise ScoringRejected("Bài không thuộc tập chấm.")
 
         submission = ScoringRepository(session).submission(submission_id)
-        scores, reasons, evidence, rationales, notes = _validate_form(
-            form, len(code_lines(submission.code))
-        )
-
         current = effective_records(
             session, eval_set_id, rater_id
         ).get(submission_id)
         rubric_version = rubric_context(current).record_config_id
         checklist = None
-        if rubric_version == "v1.3":
+        compact_mode = rubric_version == "v1.3" and uses_compact(current)
+        if compact_mode:
+            try:
+                prepared = prepare_score(form, submission.code, parse_evidence)
+                form, checklist = prepared.form, prepared.checklist
+            except ValueError as exc:
+                raise ScoringRejected(str(exc)) from exc
+        scores, reasons, evidence, rationales, notes = _validate_form(form, len(code_lines(submission.code)))
+        if rubric_version == "v1.3" and not compact_mode:
             try:
                 checklist = build_checklist(form, len(code_lines(submission.code)))
                 answers = checklist["answers"]

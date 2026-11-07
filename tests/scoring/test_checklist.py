@@ -4,7 +4,14 @@ import json
 from pathlib import Path
 
 import pytest
-from scoring_helpers import checklist_answers, login, score_form, score_path, token
+from scoring_helpers import (
+    checklist_answers,
+    compact_answers,
+    login,
+    score_form,
+    score_path,
+    token,
+)
 from sqlalchemy import text
 
 from app.scoring.checklist import (
@@ -111,7 +118,7 @@ def test_override_and_forged_suggestions_are_validated_on_server(web):
     with pytest.raises(ScoringRejected, match="khác mức gợi ý"):
         save_score(web.session, web.set_id, web.identifiers[0], "hau", form)
     form = score_form()
-    forged = {"answers": checklist_answers(), "criteria": {"B1": {"suggested": "3"}}}
+    forged = {"answers": compact_answers(), "criteria": {"B1": {"suggested": "3"}}}
     form["checklist"] = json.dumps(forged)
     record = save_score(web.session, web.set_id, web.identifiers[0], "hau", form)
     assert record.checklist["criteria"]["B1"]["suggested"] == "N/A"
@@ -134,7 +141,7 @@ def test_evidence_item_lines_and_complete_questions_are_mandatory(web):
     a["B3"]["dead_sites"] = 2
     with pytest.raises(ValueError, match="không khớp"):
         validate_answers(a, 20)
-    a = checklist_answers()
+    a = compact_answers()
     a["B3"]["items"]["M1"] = {"present": True, "lines": "999"}
     with pytest.raises(ScoringRejected, match="Số dòng"):
         save_score(web.session, web.set_id, web.identifiers[0], "hau", score_form(checklist=json.dumps(a)))
@@ -144,11 +151,11 @@ def test_http_suggestions_never_write_and_definition_session_default(web):
     login(web)
     before = web.session.scalar(text("SELECT count(*) FROM calibration_record"))
     first = web.client.get(score_path(web)).get_data(as_text=True)
-    assert 'class="checklist-definitions" open' in first
+    assert 'class="compact-barem" open' in first
     second = web.client.get(score_path(web, 1)).get_data(as_text=True)
-    assert 'class="checklist-definitions" open' not in second
+    assert 'class="compact-barem" open' not in second
     assert first.index('id="B1-3"') < first.index('id="B1-2"') < first.index('id="B1-1"') < first.index('id="B1-4"') < first.index('id="B1-na"')
-    response = web.client.post(score_path(web)+"/suggest", data={"csrf_token": token(web.client), "checklist": json.dumps(checklist_answers())})
+    response = web.client.post(score_path(web)+"/suggest", data={"csrf_token": token(web.client), "checklist": json.dumps(compact_answers())})
     assert response.status_code == 200 and response.json["B1"]["level"] == "N/A"
     assert web.session.scalar(text("SELECT count(*) FROM calibration_record")) == before
 

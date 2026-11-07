@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from app.models.types import SourcePlatform
 from app.scoring.checklist import SUPPORT
 from app.scoring.code_aids import analyze_code
+from app.scoring.compact import CONFIG
 from app.scoring.repository import ScoringRepository
 from app.scoring.rubric import CURRENT_RUBRIC
 
@@ -16,9 +17,11 @@ class ChecklistView:
     aids: dict
     answers: dict
     notation: dict | None
+    compact: bool = False
+    criteria: dict | None = None
 
 
-def checklist_view(session, submission, problem, version, values):
+def checklist_view(session, submission, problem, version, values, compact=False):
     if version != "v1.3":
         return None
     try:
@@ -28,4 +31,18 @@ def checklist_view(session, submission, problem, version, values):
         answers = {}
     reference = ScoringRepository(session).verified_symbols(problem.id) if problem.sourcePlatform == SourcePlatform.CODENET else None
     notation = None if reference is None else {"symbols": reference.symbols, "source_reference": reference.source_reference, "verified_by": reference.verified_by, "verified_at": reference.verified_at}
-    return ChecklistView(CURRENT_RUBRIC, SUPPORT, analyze_code(submission.code, submission.originalLanguage), answers, notation)
+    support = SUPPORT
+    if compact:
+        support = {**SUPPORT, "groups": CONFIG["groups"], "fields": {key: [{**field, "question": "Q4"} if key == "B1" and field["key"] == "inconsistent" else field for field in rows if field["key"] != "blank_changes"] if key != "B3" else [] for key, rows in SUPPORT["fields"].items()}}
+    criteria = saved.get("criteria", {}) if isinstance(saved, dict) else {}
+    if compact:
+        criteria = {key: dict(criteria.get(key, {})) for key in ("B1", "B2", "B3")}
+        for key, row in criteria.items():
+            if values.get(f"{key}_selection_mode") in ("manual", "suggested"):
+                row["selection_mode"] = values[f"{key}_selection_mode"]
+            try:
+                if f"{key}_evidence_overrides" in values:
+                    row["evidence_overrides"] = json.loads(values[f"{key}_evidence_overrides"])
+            except (ValueError, TypeError):
+                pass
+    return ChecklistView(CURRENT_RUBRIC, support, analyze_code(submission.code, submission.originalLanguage), answers, notation, compact, criteria)
