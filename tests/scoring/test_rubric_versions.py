@@ -79,7 +79,8 @@ def test_edit_legacy_draft_retains_version_and_ui_shows_record_rubric(web, legac
     assert 'Bản ghi theo barem v1.1' in page
     assert 'Xem barem hiện hành (v1.3)' in page
     source = (Path(__file__).parents[1] / 'fixtures/barem_v1_1_merged.md').read_text(encoding='utf-8')
-    assert next(line for line in source.splitlines() if line.startswith('Phiên bản:')) in page
+    from test_scoring_display import text as page_text
+    assert next(line for line in source.splitlines() if line.startswith('Phiên bản:')).replace('`','') in page_text(page)
     assert RUBRIC['criteria']['B2']['notes'][0] not in page
     from app.scoring.rubric import CURRENT_RUBRIC
     assert CURRENT_RUBRIC['criteria']['B1']['questions'][5]['text'] not in page

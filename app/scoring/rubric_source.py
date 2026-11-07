@@ -23,6 +23,33 @@ def section(text, heading):
     return found[1]
 
 
+def presentation_levels(text):
+    levels = []
+    parts = re.split(r"^\*\*(N/A[^\n]*|Mức [1-4][^\n]*)\*\*\s*$", text, flags=re.M)
+    for heading, body in zip(parts[1::2], parts[2::2], strict=True):
+        level = {"id": "N/A" if heading.startswith("N/A") else heading[4], "when": [], "not_when": [], "when_preamble": "", "not_when_preamble": "", "evidence": "", "evidence_required": False}
+        current = None
+        for line in body.splitlines():
+            if line.startswith("  - ") and current:
+                level[current].append(line[4:])
+            elif line.startswith("- **"):
+                label, tail = re.match(r"- \*\*(.+?)\*\*(.*)", line).groups()
+                if label.startswith("Chấm khi"):
+                    current = "when"
+                    level["when_preamble"] = "**" + label + "**" + tail
+                elif label.startswith(("Không", "Lưu ý")):
+                    current = "not_when"
+                    level["not_when_preamble"] = "**" + label + "**"
+                    if tail.strip():
+                        level[current].append(tail.strip())
+                elif label.startswith("Bằng chứng"):
+                    current = None
+                    level["evidence"] = "**" + label + "**" + tail
+                    level["evidence_required"] = "bắt buộc" in line.lower()
+        levels.append(level)
+    return levels
+
+
 def compile_source(path=SOURCE):
     content = path.read_text(encoding="utf-8")
     intro = content.split("## B1.", 1)[0]
@@ -30,7 +57,7 @@ def compile_source(path=SOURCE):
         "version": "v1.3", "rubricConfigId": "v1.3",
         "source_path": "docs/barem/barem_v1.3.md",
         "source_sha256": hashlib.sha256(content.encode()).hexdigest(),
-        "introduction": [line for line in intro.splitlines() if line and not line.startswith(("#", "---"))],
+        "introduction": [block for block in re.split(r"\n\s*\n", intro) if block and not block.startswith(("#", "---"))],
         "parameters": {},
         "criteria": {}, "language_conventions": [], "decisions": [],
         "problem_symbols_source": "seeds/problem_symbols_v1.3.json",
@@ -49,7 +76,7 @@ def compile_source(path=SOURCE):
         questions, items = [], []
         qsection = section(body, "Câu hỏi")
         if identifier == "B3":
-            heading = re.search(r"^### Câu hỏi — (.+)$", body, re.M)[1]
+            heading = re.search(r"^### Câu hỏi(?: kiểm tra)? — (.+)$", body, re.M)[1]
             questions = [{"id": "Q1", "text": heading, "answer": heading, "answer_types": ["items_with_lines"]}]
             groups = {"Hệ thống": "systemic", "Cục bộ": "local", "Chỉ ngăn mức 4": "blocks_level_4"}
             for text, group in table(qsection):
@@ -63,17 +90,20 @@ def compile_source(path=SOURCE):
         # Anchors follow the level table without a separate ### heading.
         level_section = section(body, "Mức")
         level_part, anchor_part = level_section.split("**Ví dụ neo", 1)
-        levels = [{"id": row[0].strip("*"), "when": row[1], "not_when": row[2], "evidence_required": row[3] != "Không cần", "evidence": row[3]} for row in table(level_part)]
+        levels = presentation_levels(level_part)
         anchors = [{"id": f"{identifier}.A{i}", "example": row[0], "submissions": row[1], "meaning": row[2]} for i, row in enumerate(table(anchor_part), 1)]
-        preamble = [line for line in level_part.splitlines() if line and not line.startswith("|")]
-        scope_rows = table(scope)
+        preamble = re.split(r"^\*\*(?:Mức|N/A)", level_part, maxsplit=1, flags=re.M)[0].strip()
+        groups = re.split(r"^\*\*(?:Chấm ở B\d:|Không chấm ở B\d:|Lưu ý:)\*\*\s*$", scope, flags=re.M)
+        scope_rows = [[line[2:] for line in group.splitlines() if line.startswith("- ")] for group in groups[1:]]
+        if len(scope_rows) != 3:
+            raise ValueError("Expected scored, not-scored and notes scope groups")
         data["criteria"][identifier] = {
-            "id": identifier, "title": title, "scope": {"scored": [r[0] for r in scope_rows], "not_scored": [r[1] for r in scope_rows]},
-            "rules": [line[2:] for line in scope.splitlines() if line.startswith("- ")],
+            "id": identifier, "title": title, "scope": {"scored": scope_rows[0], "not_scored": scope_rows[1]},
+            "rules": scope_rows[2],
             "definitions": definitions, "questions": questions, "levels": levels, "anchors": anchors, "items": items,
-            "level_preamble": "\n".join(preamble),
+            "level_preamble": preamble,
         }
-    data["criteria"]["B4"] = {"id": "B4", "title": "B4", "scope": {"scored": [], "not_scored": [data["introduction"][1]]}, "rules": [], "definitions": [], "questions": [], "levels": [], "anchors": [], "unavailable_reason": "NO_TEST_DATA"}
+    data["criteria"]["B4"] = {"id": "B4", "title": "B4", "scope": {"scored": [], "not_scored": [next(line for line in content.splitlines() if line.startswith('- B4 ='))]}, "rules": [], "definitions": [], "questions": [], "levels": [], "anchors": [], "unavailable_reason": "NO_TEST_DATA"}
     decision_section = content.split("## Các điểm đã chốt", 1)[1]
     data["decisions"] = [dict(zip(("id", "topic", "chosen", "rejected"), row, strict=True)) for row in table(decision_section)]
     decisions = {row["id"]: row["chosen"] for row in data["decisions"]}

@@ -2,13 +2,14 @@
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='scoring.css') }}">
 {% set findings = hints.by_line %}
-<div id="scoring-page">
+<div id="scoring-page" data-read-only="{{ 'true' if archived else 'false' }}">
 <nav class="scoring-topbar" aria-label="Điều hướng chấm">
-  <a id="set-link" href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id) }}">← {{ eval_set.id }}</a>
+  <a id="set-link" href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id, round=active_round|default(none)) }}">← {{ eval_set.id }}</a>
+  {% if active_round %}<span class="round-label">{{ round_label }} {{ active_round }}</span>{% endif %}
   {% if navigation is defined %}<span>Bài {{ navigation.position }}/{{ navigation.total }}</span>
   <progress max="{{ navigation.total }}" value="{{ navigation.completed }}"></progress><span>{{ navigation.completed }}/{{ navigation.total }} đã chấm</span>
   {% for id, label, value in [('previous-link','←',navigation.previous_id),('next-link','→',navigation.next_id),('unscored-link','Chưa chấm · Z',navigation.next_unscored_id)] %}
-  {% if value %}<a id="{{ id }}" aria-label="{{ 'Bài trước' if id == 'previous-link' else ('Bài sau' if id == 'next-link' else 'Bài chưa chấm kế tiếp') }}" href="{{ url_for('scoring.score_submission', eval_set_id=eval_set.id, submission_id=value) }}">{{ label }}</a>{% else %}<span id="{{ id }}" aria-disabled="true">{{ label }}</span>{% endif %}
+  {% if value %}<a id="{{ id }}" aria-label="{{ 'Bài trước' if id == 'previous-link' else ('Bài sau' if id == 'next-link' else 'Bài chưa chấm kế tiếp') }}" href="{{ url_for('scoring.score_submission', eval_set_id=eval_set.id, submission_id=value, round=active_round|default(none)) }}">{{ label }}</a>{% else %}<span id="{{ id }}" aria-disabled="true">{{ label }}</span>{% endif %}
   {% endfor %}{% endif %}
   {% if previous_problem and previous_problem.set == eval_set.id and previous_problem.problem != problem.id %}<span class="new-problem">Đề mới</span>{% endif %}
   <button type="button" id="rubric-toggle" aria-controls="rubric-drawer" aria-expanded="false">? Trợ giúp</button>
@@ -17,9 +18,10 @@
 {% if rubric_info is defined %}
 <p class="submission-title">Barem {{ rubric_info.record_config_id }}{% if rubric_info.is_legacy %} · Bản ghi theo barem {{ rubric_info.record_config_id }}{% endif %} · <a href="{{ url_for('scoring.rubric_reference', version=rubric_info.current_config_id) }}" target="_blank" rel="noopener">Xem barem hiện hành ({{ rubric_info.current_config_id }})</a></p>
 {% endif %}
-{% if rubric.source_notice %}<p class="submission-title">{{ rubric.source_notice }}</p>{% endif %}
+{% if rubric.source_notice %}<p class="submission-title">{{ rubric.source_notice|rubric_md }}</p>{% endif %}
 {% if submitted %}<p class="notice">Tập đã nộp — lưu sẽ tạo bản sửa mới</p>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if archived %}<p class="notice">Đã lưu trữ — chỉ đọc.</p>{% endif %}
 <style>{{ highlight_css }}</style>
 <div class="scoring-layout">
 <section class="source-column panel">
@@ -37,10 +39,10 @@
       <pre class="source-code" id="source-code" data-original="{{ submission.code }}"><span></span>{{ highlighted }}</pre>
     </div>
   </section>
-  <section id="problem-panel"><iframe sandbox srcdoc="{{ problem.statement }}" title="Nội dung đề"></iframe></section>
+  <section id="problem-panel"><iframe sandbox="allow-scripts" src="{{ url_for('scoring.problem_statement', eval_set_id=eval_set.id, submission_id=submission.id) }}" title="Nội dung đề"></iframe></section>
   <p id="indentation-message" class="screen-reader-status" role="status"></p>
   <label class="field quick-notes">Nhận xét nhanh
-    <textarea name="freeNotes" form="score-form" rows="1">{{ values.get('freeNotes', '') }}</textarea>
+    <textarea name="freeNotes" form="score-form" rows="1" {% if archived %}readonly{% endif %}>{{ values.get('freeNotes', '') }}</textarea>
   </label>
 </section>
 <aside id="scoring-controls" class="scoring-controls">
@@ -49,30 +51,33 @@
     <summary>Trợ giúp · Barem {{ rubric.version }}</summary><button type="button" id="drawer-close">Đóng · Esc</button>
     <h2>Phím tắt</h2><p>1–4: chọn mức (không tự chuyển); Tab/Shift+Tab: đổi tiêu chí; N: N/A B1 (không tự chuyển); Backspace: bỏ mức; E: Lý do; Enter/Ctrl+Enter: Lưu & tiếp; Ctrl+S: Lưu; ←/→: đổi bài; Z: chưa chấm; D: Code/Đề; W: khoảng trắng; I: thụt lề; ?: trợ giúp; Esc: đóng.</p>
     <p>Phím đơn không hoạt động trong ô gõ. Bấm số dòng để gắn/gỡ bằng chứng; Shift + bấm thêm khoảng. Gợi ý thụt lề không tự điền điểm hoặc bằng chứng; người chấm tự quyết định.</p>
-    <p>{{ rubric.legend }}</p>
-    <details class="global-rules" open><summary>Quy tắc chung</summary><ol>{% for rule in rubric.global_rules %}<li>{{ rule }}</li>{% endfor %}</ol></details>
-    {% for criterion in ['B1','B2','B3'] %}<section class="drawer-criterion" data-criterion="{{ criterion }}"><h2>{{ rubric.criteria[criterion].title }}</h2><h3>Cách xét</h3><ul>{% for note in rubric.criteria[criterion].notes %}<li>{{ note }}</li>{% endfor %}</ul></section>{% endfor %}
+    <div>{{ rubric.legend|rubric_md }}</div>
+    {% if rubric.global_rules %}<details class="global-rules" open><summary>Quy tắc chung</summary><ol>{% for rule in rubric.global_rules %}<li>{{ rule|rubric_md }}</li>{% endfor %}</ol></details>{% endif %}
+    {% for criterion in ['B1','B2','B3'] %}<section class="drawer-criterion" data-criterion="{{ criterion }}"><h2>{{ rubric.criteria[criterion].title|rubric_md }}</h2><h3>Cách xét</h3><ul>{% for note in rubric.criteria[criterion].notes %}<li>{{ note|rubric_md }}</li>{% endfor %}</ul></section>{% endfor %}
   </details>
   <nav class="criterion-steps" aria-label="Các bước chấm">{% for criterion in ['B1','B2','B3'] %}<button type="button" data-step="{{ criterion }}" aria-pressed="false">{{ criterion }} <span class="step-status">○ Chưa chấm</span></button>{% endfor %}</nav>
   <form method="post" id="score-form">
+    {% if archived %}<fieldset disabled class="archived-controls">{% endif %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for criterion in ['B1','B2','B3'] %}
     <details class="criterion" data-criterion="{{ criterion }}" open>
-      <summary>{{ rubric.criteria[criterion].title }}</summary>
-      <p class="criterion-scope"><strong>Phạm vi:</strong> {{ rubric.criteria[criterion].scope }}</p>
+      <summary>{{ rubric.criteria[criterion].title|rubric_md }}</summary>
+      {% with key=criterion, criterion=rubric.criteria[criterion] %}{% include 'scoring/_rubric_scope.html' %}{% endwith %}
       <button type="button" class="criterion-help">Cách xét · ?</button>
       <fieldset><legend>{{ criterion }}</legend>
         {% for level in ['1','2','3','4'] %}
         {% set note = rubric.criteria[criterion].level_notes.get(level) %}
-        <label class="choice" for="{{ criterion }}-{{ level }}" title="{{ rubric.criteria[criterion].levels[level] }}{% if note %} {{ note }}{% endif %}">
+        <label class="choice" for="{{ criterion }}-{{ level }}" title="{{ rubric.criteria[criterion].levels[level]|rubric_plain }}{% if note %} {{ note|rubric_plain }}{% endif %}">
           <input id="{{ criterion }}-{{ level }}" type="radio" aria-describedby="{{ criterion }}-{{ level }}-description{% if note %} {{ criterion }}-{{ level }}-note{% endif %}" name="{{ criterion }}_level" value="{{ level }}" {% if values.get(criterion ~ '_level') == level %}checked{% endif %} required>
-          <span class="level-key">{{ level }}</span><span class="level-copy"><span class="level-description" id="{{ criterion }}-{{ level }}-description">{{ rubric.criteria[criterion].levels[level] }}</span>{% if note %}<small class="level-note" id="{{ criterion }}-{{ level }}-note"><em>{{ note }}</em></small>{% endif %}</span>
+          <span class="level-key">{{ level }}</span>
+          {% if rubric.criteria[criterion].level_details %}<div class="level-copy">{% with detail=rubric.criteria[criterion].level_details[level], prefix=criterion ~ '-' ~ level %}{% include 'scoring/_rubric_level.html' %}{% endwith %}</div>
+          {% else %}<span class="level-copy"><span class="level-description" id="{{ criterion }}-{{ level }}-description">{{ rubric.criteria[criterion].levels[level]|rubric_md }}</span>{% if note %}<small class="level-note" id="{{ criterion }}-{{ level }}-note"><em>{{ note|rubric_md }}</em></small>{% endif %}</span>{% endif %}
         </label>
         {% endfor %}
-        {% if criterion == 'B1' %}<label class="choice" for="B1-na" title="{{ rubric.criteria.B1.na }}">
+        {% if criterion == 'B1' %}<label class="choice" for="B1-na" title="{{ rubric.criteria.B1.na|rubric_plain }}">
           <input id="B1-na" type="radio" aria-describedby="B1-na-description" name="B1_level" value="NOT_APPLICABLE_BY_RUBRIC" {% if values.get('B1_level') == 'NOT_APPLICABLE_BY_RUBRIC' %}checked{% endif %} required>
-          <span class="level-key">N</span><span class="na-label">N/A</span><p class="level-description" id="B1-na-description">{{ rubric.criteria.B1.na }}</p>
-        </label>{% else %}<p class="criterion-na">{{ rubric.criteria[criterion].na }}</p>{% endif %}
+          <span class="level-key">N</span><span class="na-label">N/A</span>{% if rubric.criteria.B1.level_details %}<div class="level-copy">{% with detail=rubric.criteria.B1.level_details['N/A'], prefix='B1-na' %}{% include 'scoring/_rubric_level.html' %}{% endwith %}</div>{% else %}<p class="level-description" id="B1-na-description">{{ rubric.criteria.B1.na|rubric_md }}</p>{% endif %}
+        </label>{% else %}<p class="criterion-na">{{ rubric.criteria[criterion].na|rubric_md }}</p>{% endif %}
         <div class="evidence-chips" aria-label="Bằng chứng đã chọn"></div>
         <p class="criterion-error" role="status"></p>
         <label class="field evidence-field">Bằng chứng · ví dụ 12,15..18
@@ -80,9 +85,9 @@
         </label>
         <label class="field">Lý do <kbd>E</kbd><textarea name="{{ criterion }}_rationale">{{ values.get(criterion ~ '_rationale', '') }}</textarea></label>
         <details class="snippet-picker"><summary>+ mẫu</summary><div class="snippet-options">
-          {% for level in ['1','2','3','4'] %}<button type="button" class="snippet" data-snippet="{{ rubric.criteria[criterion].levels[level] }}">{{ rubric.criteria[criterion].levels[level] }}</button>{% endfor %}
-          {% if criterion == 'B1' %}<button type="button" class="snippet" data-snippet="{{ rubric.criteria.B1.na }}">{{ rubric.criteria.B1.na }}</button>{% endif %}
-          {% for note in rubric.criteria[criterion].notes %}<button type="button" class="snippet" data-snippet="{{ note }}">{{ note }}</button>{% endfor %}
+          {% for level in ['1','2','3','4'] %}<button type="button" class="snippet" data-snippet="{{ rubric.criteria[criterion].levels[level]|rubric_plain }}">{{ rubric.criteria[criterion].levels[level]|rubric_md }}</button>{% endfor %}
+          {% if criterion == 'B1' %}<button type="button" class="snippet" data-snippet="{{ rubric.criteria.B1.na|rubric_plain }}">{{ rubric.criteria.B1.na|rubric_md }}</button>{% endif %}
+          {% for note in rubric.criteria[criterion].notes %}<button type="button" class="snippet" data-snippet="{{ note|rubric_plain }}">{{ note|rubric_md }}</button>{% endfor %}
         </div></details>
       </fieldset>
     </details>
@@ -93,7 +98,8 @@
       <label class="field">Câu hỏi đã đặt<textarea name="questionsAsked">{{ values.get('questionsAsked', '') }}</textarea></label>
       <label class="field">Trường hợp barem chưa bao phủ<textarea name="uncoveredNotes">{{ values.get('uncoveredNotes', '') }}</textarea></label>
     </details>
-    <div class="save-buttons"><button type="submit" name="action" value="save">Lưu <kbd>Ctrl S</kbd></button><button type="submit" name="action" value="next">Lưu &amp; tiếp <kbd>↵</kbd></button></div>
+    {% if not archived %}<div class="save-buttons"><button type="submit" name="action" value="save">Lưu <kbd>Ctrl S</kbd></button><button type="submit" name="action" value="next">Lưu &amp; tiếp <kbd>↵</kbd></button></div>{% endif %}
+    {% if archived %}</fieldset>{% endif %}
   </form>
 </section>
 </aside>

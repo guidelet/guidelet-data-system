@@ -27,6 +27,7 @@ from app.scoring.export import (
     export_scores_csv,
     set_is_submitted,
 )
+from app.scoring.rendering import rubric_markdown, rubric_plain, statement_document
 from app.scoring.service import (
     RATERS,
     ScoringNotFound,
@@ -36,6 +37,7 @@ from app.scoring.service import (
     effective_records,
     find_set,
     indentation_hints,
+    member_rounds,
     ordered_submission_ids,
     previous_experience,
     reference_rubric,
@@ -47,8 +49,18 @@ from app.scoring.service import (
     set_summaries,
     submission_summaries,
 )
+from app.scoring.set_policy import is_archived, round_label
 
 scoring = Blueprint("scoring", __name__, url_prefix="/score", template_folder="templates")
+scoring.add_app_template_filter(rubric_markdown, "rubric_md")
+scoring.add_app_template_filter(rubric_plain, "rubric_plain")
+
+
+@scoring.after_app_request
+def public_math_fonts(response):
+    if request.path.startswith("/static/vendor/katex/fonts/"):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+    return response
 
 
 def _csrf_token():
@@ -136,7 +148,9 @@ def index() -> ResponseReturnValue:
 def _set_detail_page(eval_set, *, error=None, status=200):
     eval_set_id = eval_set.id
     rater = session["scoring_rater"]
-    rows = submission_summaries(db.session, eval_set_id, rater)
+    active_round = _round_query()
+    rounds = member_rounds(db.session, eval_set_id)
+    rows = submission_summaries(db.session, eval_set_id, rater, active_round)
     return render_template(
         "scoring/set_detail.html",
         eval_set=eval_set,
@@ -144,7 +158,17 @@ def _set_detail_page(eval_set, *, error=None, status=200):
         submitted=set_is_submitted(db.session, eval_set_id, rater),
         other_rater="khoi" if rater == "hau" else "hau",
         error=error,
+        active_round=active_round, has_rounds=bool(rounds), round_label=round_label(eval_set), archived=is_archived(eval_set_id),
     ), status
+
+
+def _round_query():
+    value = request.args.get("round")
+    if value is None:
+        return None
+    if value not in ("1", "2"):
+        abort(400, description="Vòng/lượt phải là 1 hoặc 2.")
+    return int(value)
 
 
 @scoring.get("/<eval_set_id>/")
@@ -202,6 +226,11 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
     except ScoringNotFound:
         abort(404)
     submission, problem = subject.submission, subject.problem
+    rounds = member_rounds(db.session, eval_set_id)
+    active_round = _round_query()
+    if active_round is not None and rounds.get(submission_id) != active_round:
+        abort(404)
+    active_round = active_round or rounds.get(submission_id)
     rater = session["scoring_rater"]
     current = effective_records(
         db.session, eval_set_id, rater
@@ -235,18 +264,19 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
             }
             if action == "next":
                 identifiers = ordered_submission_ids(
-                    db.session, eval_set_id, rater
+                    db.session, eval_set_id, rater, active_round
                 )
                 position = identifiers.index(submission_id) + 1
                 if position == len(identifiers):
                     return redirect(url_for(
-                        "scoring.set_detail", eval_set_id=eval_set_id
+                        "scoring.set_detail", eval_set_id=eval_set_id, round=active_round
                     ))
                 submission_id = identifiers[position]
             return redirect(url_for(
                 "scoring.score_submission",
                 eval_set_id=eval_set_id,
                 submission_id=submission_id,
+                round=active_round,
             ))
 
     return render_template(
@@ -254,7 +284,8 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         eval_set=eval_set,
         submission=submission,
         problem=problem,
-        navigation=scoring_navigation(db.session, eval_set_id, submission_id, rater),
+        navigation=scoring_navigation(db.session, eval_set_id, submission_id, rater, active_round),
+        active_round=active_round, round_label=round_label(eval_set), archived=is_archived(eval_set_id),
         previous_problem=session.get("scoring_previous_problem"),
         highlighted=highlighted_code(submission.code, submission.originalLanguage),
         hints=indentation_hints(submission.code, submission.originalLanguage),
@@ -284,6 +315,21 @@ def original_code(eval_set_id: str, submission_id: str) -> ResponseReturnValue:
     except ScoringNotFound:
         abort(404)
     response = Response(submission.code.encode("utf-8"), content_type="text/plain; charset=utf-8")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@scoring.get("/<eval_set_id>/<submission_id>/statement")
+def problem_statement(eval_set_id, submission_id):
+    try:
+        subject = score_subject(db.session, eval_set_id, submission_id)
+    except ScoringNotFound:
+        abort(404)
+    document = statement_document(subject.problem.statement, subject.problem.sourcePlatform,
+                                  url_for("static", filename="", _external=True))
+    response = Response(document, content_type="text/html; charset=utf-8")
+    response.headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Cache-Control"] = "no-store"
     return response

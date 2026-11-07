@@ -1,0 +1,22 @@
+{
+  "na_max_code_lines": 15,
+  "code_line_exclusions": [
+    "blank",
+    "braces_only",
+    "include_import_using_package",
+    "comments_only",
+    "competition_template"
+  ],
+  "b2_level1_ratio": 0.5,
+  "b2_level1_operator": ">",
+  "b2_level2_min_uninformative_names": 1,
+  "dead_code_level2_max_sites": 1,
+  "level_count": 4,
+  "template_excluded_from": [
+    "B1_code_lines",
+    "B3_dead_code"
+  ],
+  "misleading_name_level": 1,
+  "hard_expression_criterion": "B2",
+  "hard_expression_level": 2
+}

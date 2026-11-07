@@ -1,32 +1,22 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Barem {{ rubric.version }}</title>
-<style>body{max-width:1100px;margin:2rem auto;padding:0 1rem;font:16px/1.6 system-ui;color:#172033}table{border-collapse:collapse;width:100%}td,th{border:1px solid #9aa9bd;padding:.7rem;text-align:left;vertical-align:top}</style></head><body>
-<a href="{{ url_for('scoring.index') }}">Chấm bài</a>
-<h1>Barem {{ rubric.version }}</h1>
-{% if rubric.structured %}
-{% set data = rubric.structured %}
-{% for paragraph in data.introduction %}<p>{{ paragraph }}</p>{% endfor %}
-{% for key in ['B1','B2','B3'] %}{% set c = data.criteria[key] %}
-<section><h2>{{ key }}. {{ c.title }}</h2><h3>Phạm vi</h3>
-<table><thead><tr><th>Chấm</th><th>Không chấm</th></tr></thead><tbody>{% for row in c.scope.scored %}<tr><td>{{ row }}</td><td>{{ c.scope.not_scored[loop.index0] }}</td></tr>{% endfor %}</tbody></table>
-<ul>{% for rule in c.rules %}<li>{{ rule }}</li>{% endfor %}</ul>
-<h3>Định nghĩa</h3><dl>{% for d in c.definitions %}<dt>{{ d.term }}</dt><dd>{{ d.meaning }}{% if d.does_not_count %}<p>Không tính: {{ d.does_not_count }}</p>{% endif %}</dd>{% endfor %}</dl>
-<h3>Câu hỏi</h3><ol>{% for q in c.questions %}<li>{{ q.id }}. {{ q.text }} — {{ q.answer }}</li>{% endfor %}</ol>
-{% if c['items'] %}<ul>{% for item in c['items'] %}<li>{{ item.id }}. {{ item.text }} — {{ item.group_text }}</li>{% endfor %}</ul>{% endif %}
-<p>{{ c.level_preamble }}</p><h3>Mức</h3><table><thead><tr><th>Mức</th><th>Chấm mức này khi</th><th>Không chấm mức này khi</th><th>Bằng chứng</th></tr></thead><tbody>{% for level in c.levels %}<tr><td>{{ level.id }}</td><td>{{ level.when }}</td><td>{{ level.not_when }}</td><td>{{ level.evidence }}</td></tr>{% endfor %}</tbody></table>
-<h3>Ví dụ neo</h3><table><tbody>{% for a in c.anchors %}<tr><td>{{ a.example }}</td><td>{{ a.submissions }}</td><td>{{ a.meaning }}</td></tr>{% endfor %}</tbody></table></section>{% endfor %}
-<h2>Quy ước kiểu chữ theo ngôn ngữ</h2><table><tbody>{% for c in data.language_conventions %}<tr><td>{{ c.language }}</td><td>{{ c.variables_functions }}</td><td>{{ c.classes }}</td><td>{{ c.constants }}</td><td>{{ c.notes }}</td></tr>{% endfor %}</tbody></table>
-<h2>Các điểm đã chốt</h2><table><tbody>{% for d in data.decisions %}<tr><td>{{ d.id }}</td><td>{{ d.topic }}</td><td>{{ d.chosen }}</td><td>{{ d.rejected }}</td></tr>{% endfor %}</tbody></table>
-{% else %}
-<p>{{ rubric.legend }}</p>
-{% if rubric.global_rules %}<ol>{% for rule in rubric.global_rules %}<li>{{ rule }}</li>{% endfor %}</ol>{% endif %}
-{% for key in ['B1','B2','B3'] %}
-{% set criterion = rubric.criteria[key] %}
-<section><h2>{{ criterion.title }}</h2><p>{{ criterion.scope }}</p>
-<ul>{% for note in criterion.notes %}<li>{{ note }}</li>{% endfor %}</ul>
-<table><thead><tr><th>Mức</th><th>Chấm mức này khi</th><th>Không chấm mức này khi</th></tr></thead>
-<tbody>{% for level in ['3','2','1','4'] %}<tr><td>{{ level }}</td><td>{{ criterion.levels[level] }}</td><td>{{ criterion.level_notes.get(level, '') }}</td></tr>{% endfor %}</tbody></table>
-<p>N/A: {{ criterion.na }}</p></section>
-{% endfor %}
-{% endif %}
-<p>B4: NO_TEST_DATA</p>
-</body></html>
+<link rel="stylesheet" href="{{ url_for('static', filename='scoring.css') }}">
+<style>body{max-width:1100px;margin:2rem auto;padding:0 1rem;font:16px/1.6 system-ui;color:#172033}table{border-collapse:collapse;width:100%}td,th{border:1px solid #9aa9bd;padding:.7rem;text-align:left;vertical-align:top}.reference-level{border:1px solid #cbd5e1;margin:12px 0;padding:14px}li{margin:5px 0}</style></head><body>
+<a href="{{ url_for('scoring.index') }}">Chấm bài</a><h1>Barem {{ rubric.version }}</h1>
+{% if rubric.structured %}{% for paragraph in rubric.structured.introduction %}<div>{{ paragraph|rubric_md }}</div>{% endfor %}{% else %}<div>{{ rubric.legend|rubric_md }}</div>{% endif %}
+{% if rubric.global_rules %}<ol>{% for rule in rubric.global_rules %}<li>{{ rule|rubric_md }}</li>{% endfor %}</ol>{% endif %}
+{% for key in ['B1','B2','B3'] %}{% set criterion=rubric.criteria[key] %}
+<section><h2>{{ criterion.title|rubric_md }}</h2>{% include 'scoring/_rubric_scope.html' %}
+{% if rubric.structured %}{% set c=rubric.structured.criteria[key] %}
+<h3>Định nghĩa</h3><dl>{% for d in c.definitions %}<dt>{{ d.term|rubric_md }}</dt><dd>{{ d.meaning|rubric_md }}{% if d.does_not_count %}<div>Không tính: {{ d.does_not_count|rubric_md }}</div>{% endif %}</dd>{% endfor %}</dl>
+<h3>Câu hỏi kiểm tra</h3><ol>{% for q in c.questions %}<li>{{ q.id }}. {{ q.text|rubric_md }} — {{ q.answer|rubric_md }}</li>{% endfor %}</ol>
+{% if c['items'] %}<ul>{% for item in c['items'] %}<li>{{ item.id }}. {{ item.text|rubric_md }} — {{ item.group_text|rubric_md }}</li>{% endfor %}</ul>{% endif %}
+{% else %}<ul>{% for note in criterion.notes %}<li>{{ note|rubric_md }}</li>{% endfor %}</ul>{% endif %}
+<div>{{ criterion.level_intro|default('')|rubric_md }}</div>
+{% for level in ['3','2','1','4','N/A'] %}
+{% if criterion.level_details and level in criterion.level_details %}<section class="reference-level"><h3>{{ level }}</h3>{% with detail=criterion.level_details[level], prefix='reference-' ~ key ~ '-' ~ level %}{% include 'scoring/_rubric_level.html' %}{% endwith %}</section>
+{% elif not criterion.level_details and level != 'N/A' %}<section class="reference-level"><h3>{{ level }}</h3><div>{{ criterion.levels[level]|rubric_md }}</div><div>{{ criterion.level_notes.get(level,'')|rubric_md }}</div></section>{% endif %}{% endfor %}
+{% if not criterion.level_details %}<div>N/A: {{ criterion.na|rubric_md }}</div>{% endif %}
+{% if rubric.structured %}<h3>Ví dụ neo</h3><table><tbody>{% for a in c.anchors %}<tr><td>{{ a.example|rubric_md }}</td><td>{{ a.submissions|rubric_md }}</td><td>{{ a.meaning|rubric_md }}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>{% endfor %}
+{% if rubric.structured %}<h2>Quy ước kiểu chữ theo ngôn ngữ</h2><table><tbody>{% for c in rubric.structured.language_conventions %}<tr><td>{{ c.language|rubric_md }}</td><td>{{ c.variables_functions|rubric_md }}</td><td>{{ c.classes|rubric_md }}</td><td>{{ c.constants|rubric_md }}</td><td>{{ c.notes|rubric_md }}</td></tr>{% endfor %}</tbody></table>
+<h2>Các điểm đã chốt</h2><table><tbody>{% for d in rubric.structured.decisions %}<tr><td>{{ d.id }}</td><td>{{ d.topic|rubric_md }}</td><td>{{ d.chosen|rubric_md }}</td><td>{{ d.rejected|rubric_md }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+<p>B4: NO_TEST_DATA</p></body></html>

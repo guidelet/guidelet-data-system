@@ -1,0 +1,9 @@
+<div class="level-description" id="{{ prefix }}-description">
+<div>{{ detail.when_preamble|rubric_md }}</div>
+<ul>{% for value in detail.when %}<li>{{ value|rubric_md }}</li>{% endfor %}</ul>
+</div>
+<div class="level-note" id="{{ prefix }}-note">
+<div>{{ detail.not_when_preamble|rubric_md }}</div>
+<ul>{% for value in detail.not_when %}<li>{{ value|rubric_md }}</li>{% endfor %}</ul>
+</div>
+<div class="level-evidence">{{ detail.evidence|rubric_md }}</div>

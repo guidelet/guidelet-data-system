@@ -1,0 +1,4 @@
+body{font:16px/1.6 system-ui,sans-serif;color:#172033;margin:18px;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;background:#f1f5f9;border:1px solid #cbd5e1;padding:12px;line-height:1.5}
+code{font-family:ui-monospace,monospace}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #cbd5e1;padding:6px}
+.source-warning{padding:10px;background:#fff6d8;border:1px solid #ad7d12;font-size:14px}.katex-display{overflow:auto}

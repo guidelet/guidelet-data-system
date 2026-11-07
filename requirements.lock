@@ -30,3 +30,5 @@ typing_extensions==4.16.0
 tzdata==2026.4
 Werkzeug==3.1.9
 Pygments==2.19.2
+mistune==3.4.0
+nh3==0.3.7

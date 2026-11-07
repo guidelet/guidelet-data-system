@@ -30,8 +30,10 @@ class Question(DataModel):
 
 class RubricLevel(DataModel):
     id: str
-    when: str
-    not_when: str
+    when: list[str]
+    not_when: list[str]
+    when_preamble: str = ""
+    not_when_preamble: str = ""
     evidence_required: bool
     evidence: str
 

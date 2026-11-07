@@ -2,6 +2,7 @@
 (() => {
   const page = document.getElementById("scoring-page");
   if (!page) return;
+  const readOnly = page.dataset.readOnly === "true";
   document.documentElement.classList.add("js");
   const form = document.getElementById("score-form");
   const criteria = [...document.querySelectorAll("details.criterion")];
@@ -13,7 +14,7 @@
   let dirty = false, submitting = false, attempted = false;
   const snapshot = () => JSON.stringify([...new FormData(form)].filter(([name]) => !["csrf_token", "action"].includes(name)));
   const baseline = snapshot();
-  function changed() { dirty = snapshot() !== baseline; document.title = (dirty ? "• " : "") + originalTitle; }
+  function changed() { if (readOnly) return; dirty = snapshot() !== baseline; document.title = (dirty ? "• " : "") + originalTitle; }
   function select(criterion, focus = false) {
     active = criterion;
     criteria.forEach(item => { item.open = item === active; item.classList.toggle("active", item === active); });
@@ -137,6 +138,7 @@
     button.disabled=Number(button.dataset.line)>lineCount;
     button.addEventListener("pointerdown",event => { if (event.shiftKey) event.preventDefault(); });
     button.addEventListener("click",event => {
+      if (readOnly) return;
       const line=Number(button.dataset.line); if (line>lineCount) return;
       const parsed=parseEvidence(evidence(active).value); if (!parsed) { active.querySelector(".evidence-manual").focus(); return; }
       if (event.shiftKey && lastLine !== null) for (let n=Math.min(lastLine,line);n<=Math.max(lastLine,line);n++) parsed.add(n);
@@ -176,11 +178,12 @@
   // Disable native early validation only after enhancement, so hidden steps can
   // be opened before focusing errors. The native POST and server rules stay intact.
   form.noValidate=true;
-  form.addEventListener("submit",event => { if (submitting || !checkForm()) { event.preventDefault(); return; } submitting=true; dirty=false; });
-  function submit(action) { if (!submitting && checkForm()) form.requestSubmit(form.querySelector(`[name=action][value=${action}]`)); }
+  form.addEventListener("submit",event => { if (readOnly || submitting || !checkForm()) { event.preventDefault(); return; } submitting=true; dirty=false; });
+  function submit(action) { if (!readOnly && !submitting && checkForm()) form.requestSubmit(form.querySelector(`[name=action][value=${action}]`)); }
   document.addEventListener("keydown",event => {
     if (event.defaultPrevented || event.repeat) return;
     const key=event.key.toLowerCase(), command=event.ctrlKey || event.metaKey;
+    if (readOnly && (command && ["s","enter"].includes(key) || ["1","2","3","4","n","backspace","enter","e"].includes(key))) { event.preventDefault(); return; }
     if (command && !event.altKey && ["s","enter"].includes(key)) { event.preventDefault(); submit(key==="s" ? "save" : "next"); return; }
     if (command || event.altKey) return;
     if (key==="escape") { if (drawer.open) { rubric(false); active.querySelector("summary").focus(); } else active.querySelectorAll(".snippet-picker[open]").forEach(item => { item.open=false; }); return; }

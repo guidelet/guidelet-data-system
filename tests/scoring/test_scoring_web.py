@@ -117,8 +117,10 @@ def test_immediate_rubric_and_saved_score(web):
     assert "R10:" not in html
     assert "PRIVATE_VERDICT_MARKER" not in html
     assert "    print(x)" in html
-    assert "<iframe sandbox srcdoc=" in html
-    assert "&lt;script&gt;" in html
+    assert '<iframe sandbox="allow-scripts" src=' in html
+    statement = web.client.get(score_path(web) + '/statement').get_data(as_text=True)
+    assert 'allow-same-origin' not in html
+    assert "alert('statement')" not in statement
     assert "<script>alert(" not in html
 
     assert "Barem v1.3" in html
