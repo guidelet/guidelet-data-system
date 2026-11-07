@@ -12,6 +12,14 @@ def token(client):
         return state["scoring_csrf"]
 
 
+def compact_answers():
+    from app.scoring.compact import GROUPS
+    answers = checklist_answers()
+    answers["B1"].pop("blank_changes")
+    answers["B3"] = {"items": answers["B3"]["items"], "reviewed_groups": [g[0] for g in GROUPS]}
+    return answers
+
+
 def login(web, name="hau", password=None):
     web.client.get("/score/login")
     return web.client.post("/score/login", data={
@@ -32,10 +40,20 @@ def score_form(**changes):
         "B3_level": "3",
         "freeNotes": "Initial private notes",
         "raterExperience": "5 years",
-        "checklist": json.dumps(checklist_answers()),
+        "checklist": json.dumps(compact_answers()),
         "B1_override_reason": "Fixture: người chấm chọn mức này sau khi rà code",
         "B2_override_reason": "Fixture: người chấm chọn mức này sau khi rà code",
         "B3_override_reason": "Fixture: người chấm chọn mức này sau khi rà code",
         **changes,
     }
 
+
+
+def historical_score(monkeypatch, session, eval_set, submission, rater, form):
+    """Build an original v1.3 draft to preserve its pre-compact assertions."""
+    from importlib import import_module
+    service = import_module("app.scoring.service")
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "uses_compact", lambda current: False)
+        return service.save_score(session, eval_set, submission, rater,
+                                  {**form, "checklist": json.dumps(checklist_answers())})

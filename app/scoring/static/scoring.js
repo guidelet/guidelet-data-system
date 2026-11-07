@@ -4,6 +4,7 @@
   if (!page) return;
   const readOnly = page.dataset.readOnly === "true";
   const checklistMode = Boolean(document.getElementById("checklist-data"));
+  const compactMode = page.dataset.compact === "true";
   document.documentElement.classList.add("js");
   const form = document.getElementById("score-form");
   const criteria = [...document.querySelectorAll("details.criterion")];
@@ -20,12 +21,15 @@
   function select(criterion, focus = false) {
     active = criterion;
     criteria.forEach(item => { item.open = checklistMode || item === active; item.classList.toggle("active", item === active); });
+    if (compactMode) criteria.forEach(item=>{item.hidden=item!==active;});
     if (checklistMode && focus) active.scrollIntoView({block:"start"});
     document.querySelectorAll("[data-step]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.step === active.dataset.criterion)));
+    if (compactMode) document.querySelectorAll("[data-step]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.step===active.dataset.criterion)));
     drawer.querySelectorAll(".drawer-criterion").forEach(item => { item.hidden = item.dataset.criterion !== active.dataset.criterion; });
     if (focus) active.querySelector("summary").focus();
   }
   const move = step => select(criteria[(criteria.indexOf(active) + step + criteria.length) % criteria.length], true);
+  form.addEventListener("scoring-select",event=>{const item=criteria.find(c=>c.dataset.criterion===event.detail);if(item)select(item,true);});
   if (checklistMode) criteria.forEach(item => item.querySelector(":scope > summary").addEventListener("click", event => event.preventDefault()));
   function parseEvidence(text) {
     const result = new Set();
@@ -95,10 +99,10 @@
     input.addEventListener("input", () => syncEvidence(criterion));
     criterion.querySelector("summary").addEventListener("click", event => { event.preventDefault(); select(criterion,true); });
     criterion.querySelectorAll("input[type=radio]").forEach(radio => {
-      radio.addEventListener("click",()=>{ if (checklistMode && active!==criterion) select(criterion); if (active===criterion) picked(criterion); });
-      radio.addEventListener("change",()=>{ if (checklistMode && active!==criterion) select(criterion); if (active===criterion) picked(criterion); });
+      radio.addEventListener("click",()=>{ if (checklistMode && active!==criterion) select(criterion); if (compactMode || active===criterion) picked(criterion); });
+      radio.addEventListener("change",()=>{ if (checklistMode && active!==criterion) select(criterion); if (compactMode || active===criterion) picked(criterion); });
     });
-    criterion.querySelector(".criterion-help").addEventListener("click", () => { select(criterion); rubric(true); });
+    criterion.querySelector(".criterion-help")?.addEventListener("click", () => { select(criterion); rubric(true); });
     criterion.querySelectorAll(".snippet").forEach(button => button.addEventListener("click", () => {
       const textarea=criterion.querySelector("[name$='_rationale']");
       textarea.value += (textarea.value && !textarea.value.endsWith("\n") ? "\n" : "") + button.dataset.snippet;
@@ -164,8 +168,8 @@
   document.getElementById("drawer-close").addEventListener("click",() => { rubric(false); document.getElementById("rubric-toggle").focus(); });
   drawer.addEventListener("toggle",() => document.getElementById("rubric-toggle").setAttribute("aria-expanded",String(drawer.open)));
   const notes=document.querySelector('[name=freeNotes]');
-  function resizeNotes() { notes.style.height="auto"; notes.style.height=Math.max(34,notes.scrollHeight)+"px"; }
-  notes.addEventListener("input",() => { resizeNotes(); changed(); }); resizeNotes();
+  function resizeNotes() { if(!notes)return; notes.style.height="auto"; notes.style.height=Math.max(34,notes.scrollHeight)+"px"; }
+  notes?.addEventListener("input",() => { resizeNotes(); changed(); }); resizeNotes();
   form.addEventListener("input",changed); form.addEventListener("change",changed);
   function navigate(url) { if (!url) return; if (dirty && !confirm("Có thay đổi chưa lưu. Bạn muốn rời trang?")) return; dirty=false; location.assign(url); }
   document.addEventListener("click",event => {
@@ -175,6 +179,7 @@
   document.querySelector("header form")?.addEventListener("submit",event => { if (dirty && !confirm("Đăng xuất khi có thay đổi chưa lưu?")) event.preventDefault(); else dirty=false; });
   window.addEventListener("beforeunload",event => { if (dirty) { event.preventDefault(); event.returnValue=""; } });
   function checkForm() {
+    if(compactMode && !form.dispatchEvent(new Event("compact-validate",{cancelable:true}))) return false;
     attempted=true;
     const invalid=criteria.filter(item => !validate(item));
     if (invalid.length) { select(invalid[0]); const radio=active.querySelector("input[type=radio]:checked"); (radio ? active.querySelector(".evidence-manual") : active.querySelector("input[type=radio]")).focus(); return false; }
@@ -191,16 +196,18 @@
     if (readOnly && (command && ["s","enter"].includes(key) || ["1","2","3","4","n","backspace","enter","e"].includes(key))) { event.preventDefault(); return; }
     if (command && !event.altKey && ["s","enter"].includes(key)) { event.preventDefault(); submit(key==="s" ? "save" : "next"); return; }
     if (command || event.altKey) return;
+    if (compactMode && key==="tab") {event.preventDefault();move(event.shiftKey ? -1 : 1);return;}
+    if (compactMode && key==="enter" && event.target.closest(".confirm-group,.confirm-names,summary")) return;
     if (key==="escape") { if (drawer.open) { rubric(false); active.querySelector("summary").focus(); } else active.querySelectorAll(".snippet-picker[open]").forEach(item => { item.open=false; }); return; }
     if (event.target.closest("input:not([type=radio]):not([type=checkbox]),textarea,select,[contenteditable]:not([contenteditable=false])")) return;
     if (drawer.open) { if (key==="?") { event.preventDefault(); rubric(false); } return; }
     if (key==="?") { event.preventDefault(); rubric(true); return; }
     if (event.shiftKey && key!=="tab") return;
     if (/^[1-4]$/.test(key) || (key==="n" && active.dataset.criterion==="B1")) {
-      event.preventDefault(); const radio=active.querySelector(`input[value="${key==="n" ? "NOT_APPLICABLE_BY_RUBRIC" : key}"]`); radio.checked=true; picked(active);
-    } else if (key==="backspace") { event.preventDefault(); active.querySelectorAll("input[type=radio]").forEach(input => { input.checked=false; }); validate(active); changed(); }
+      event.preventDefault(); const radio=active.querySelector(`input[value="${key==="n" ? "NOT_APPLICABLE_BY_RUBRIC" : key}"]`);const was=radio.checked; radio.checked=true;if(compactMode&&!was)radio.dispatchEvent(new Event("change",{bubbles:true})); picked(active);
+    } else if (key==="backspace") { event.preventDefault(); active.querySelectorAll("input[type=radio]").forEach(input => { input.checked=false; });if(compactMode)form.dispatchEvent(new CustomEvent("compact-manual-clear",{detail:active.dataset.criterion})); validate(active); changed(); }
     else if (key==="tab") { event.preventDefault(); move(event.shiftKey ? -1 : 1); }
-    else if (key==="e") { event.preventDefault(); active.querySelector("[name$='_rationale']").focus(); }
+    else if (key==="e") { event.preventDefault(); const reason=active.querySelector("[name$='_rationale']") || active.querySelector("[name$='_override_reason']");if(reason&&!reason.closest('[hidden]'))reason.focus(); }
     else if (key==="enter") { event.preventDefault(); submit("next"); }
     else if (key==="d") { event.preventDefault(); tab(!showProblem); }
     else if (key==="w") { event.preventDefault(); document.getElementById("whitespace-toggle").click(); }

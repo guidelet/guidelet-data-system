@@ -24,6 +24,8 @@ from werkzeug.security import check_password_hash
 from app.extensions import db
 from app.scoring.checklist import preview_checklist
 from app.scoring.checklist_service import checklist_view
+from app.scoring.compact import preview as compact_preview
+from app.scoring.compact import uses_compact
 from app.scoring.display import FORMATTER, highlighted_code
 from app.scoring.export import (
     ExportForbidden,
@@ -243,6 +245,11 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         values["raterExperience"] = previous_experience(db.session, rater)
     error = None
     status = 200
+    compact_mode = rubric_context(current).record_config_id == "v1.3" and uses_compact(current)
+    barem_first = not session.get("compact_seen", False)
+    if compact_mode:
+        session.setdefault("compact_session", secrets.token_hex(8))
+        session["compact_seen"] = True
     definitions_open = not session.get("checklist_seen", False)
     if rubric_context(current).record_config_id == "v1.3":
         session["checklist_seen"] = True
@@ -286,7 +293,7 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
             ))
 
     return render_template(
-        "scoring/score.html",
+        "scoring/score_compact.html" if compact_mode else "scoring/score.html",
         eval_set=eval_set,
         submission=submission,
         problem=problem,
@@ -300,7 +307,8 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         rubric_info=rubric_context(current),
         highlight_css=FORMATTER.get_style_defs(".source-code"),
         values=values,
-        checklist_view=checklist_view(db.session, submission, problem, rubric_context(current).record_config_id, values),
+        checklist_view=checklist_view(db.session, submission, problem, rubric_context(current).record_config_id, values, compact_mode),
+        compact_session=session.get("compact_session", ""), barem_first=barem_first,
         definitions_open=definitions_open,
         submitted=current is not None and current[0].submittedAt is not None,
         error=error,
@@ -314,6 +322,9 @@ def suggest_levels(eval_set_id, submission_id):
         current = effective_records(db.session, eval_set_id, session["scoring_rater"]).get(submission_id)
         if rubric_context(current).record_config_id != "v1.3":
             abort(400)
+        if uses_compact(current):
+            results = compact_preview(request.form.get("checklist"), subject.submission.code)
+            return jsonify({key: {"error": value["error"]} if "error" in value else {"level": value["suggestion"].level, "reasons_html": [str(rubric_markdown(r)) for r in value["suggestion"].reasons], "evidence": value["evidence"]} for key, value in results.items()})
         suggestions = preview_checklist(request.form.get("checklist"), subject.submission.code)
         result = {}
         for key, suggestion in suggestions.items():

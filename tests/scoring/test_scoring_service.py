@@ -58,9 +58,10 @@ def counts(session):
     )
 
 
-def test_save_score_and_weighted_total(db_session, scoring_data):
+def test_save_score_and_weighted_total(db_session, scoring_data, monkeypatch):
+    from scoring_helpers import historical_score
     eval_set, identifiers = scoring_data
-    record = save_score(
+    record = historical_score(monkeypatch,
         db_session, eval_set, identifiers[0], "hau", form()
     )
     quality = db_session.get(QualityScore, record.qualityScoreId)

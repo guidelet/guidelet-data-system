@@ -126,8 +126,8 @@ def test_immediate_rubric_and_saved_score(web):
     assert "Barem v1.3" in html
     assert html.count('class="criterion-scope"') == 3
     assert 'class="criterion-notes"' not in html
-    assert '<section class="drawer-criterion" data-criterion="B1">' in html
-    assert "Nhận xét nhanh" in html
+    assert 'class="compact-barem"' in html
+    assert "Nhận xét nhanh" not in html
     assert "Mở barem" not in html
     assert effective_records(web.session, web.set_id, "hau") == {}
 
@@ -141,7 +141,7 @@ def test_immediate_rubric_and_saved_score(web):
         web.session, web.set_id, "hau"
     )[web.identifiers[0]]
     assert record.freeNotes == "Initial private notes"
-    assert "Initial private notes" in web.client.get(score_path(web)).get_data(as_text=True)
+    assert 'name="freeNotes"' not in web.client.get(score_path(web)).get_data(as_text=True)
     assert len(web.session.scalars(
         select(CriterionScore).where(
             CriterionScore.qualityScoreId == quality.id
@@ -179,7 +179,8 @@ def test_invalid_score_preserves_form_without_writes(web):
     })
     assert response.status_code == 400
     assert "phải có số dòng" in response.get_data(as_text=True)
-    assert "Initial private notes" in response.get_data(as_text=True)
+    assert "5 years" in response.get_data(as_text=True)
+    assert 'name="freeNotes"' not in response.get_data(as_text=True)
     assert effective_records(web.session, web.set_id, "hau") == {}
 
 

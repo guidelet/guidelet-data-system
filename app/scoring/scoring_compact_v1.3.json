@@ -1,0 +1,11 @@
+{
+  "schema_version": 2,
+  "groups": [
+    {"id":"indentation","label":"Thụt lề","items":["M1","M3","M8"]},
+    {"id":"dead_code","label":"Code chết","items":["M2","M4"]},
+    {"id":"magic","label":"Magic number","items":["M5","M10"]},
+    {"id":"naming","label":"Kiểu chữ","items":["M6"]},
+    {"id":"spacing","label":"Dòng trống và khoảng trắng","items":["M7","M9"]},
+    {"id":"comments","label":"Chú thích","items":["M11"]}
+  ]
+}

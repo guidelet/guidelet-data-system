@@ -126,8 +126,9 @@ def test_other_export_requires_both_submissions_in_this_set(web):
     assert {row["raterId"] for row in rows} == {"khoi"}
 
 
-def test_export_exact_values_and_multiline_notes(web):
-    record = save_score(
+def test_export_exact_values_and_multiline_notes(web, monkeypatch):
+    from scoring_helpers import historical_score
+    record = historical_score(monkeypatch,
         web.session,
         web.set_id,
         web.identifiers[0],

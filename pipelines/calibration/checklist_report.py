@@ -23,6 +23,22 @@ def question_answers(row):
         if payload["version"] != "v1.3":
             raise ValueError("unknown checklist version")
         a, b, c = (payload["answers"][key] for key in CRITERIA)
+        if payload.get("schema_version") == 2:
+            result = {
+                "B1.Q1": a["code_lines"], "B1.Q2": a["repeat_count"],
+                "B1.Q4": a["mixed"], "B1.inconsistent": a["inconsistent"],
+                "B2.Q1": sorted((name["name"], name["line"]) for name in b["names"]),
+                "B2.Q2": sorted((name["name"], name["line"], name["label"], name["domain"]) for name in b["names"]),
+                "B2.Q3": b["hard_expression"],
+                # Schema 1 Q1 included three removed controls: do not compare it to schema 2.
+                "B3.Q1.compact": sorted((key, item["present"]) for key, item in c["items"].items()),
+            }
+            if "mergeable" in a:
+                result["B1.Q3"] = a["mergeable"]
+            if "units" in a:
+                result["B1.Q5"] = [a["units"], a["reused"], a["inconsistent"]]
+            result.update({f"B3.{key}": item["present"] for key, item in c["items"].items()})
+            return result
         result = {
             "B1.Q1": a["code_lines"], "B1.Q2": a["repeat_count"], "B1.Q3": a["mergeable"],
             "B1.Q4": a["mixed"], "B1.Q5": [a["units"], a["reused"], a["inconsistent"]], "B1.Q6": a["blank_changes"],
