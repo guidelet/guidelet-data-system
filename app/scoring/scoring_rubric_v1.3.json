@@ -2,7 +2,7 @@
   "version": "v1.3",
   "rubricConfigId": "v1.3",
   "source_path": "docs/barem/barem_v1.3.md",
-  "source_sha256": "2ca81c4531b490c20cbed319311e00ea9f157704f3c9f2bb9cef2b66739d2a5d",
+  "source_sha256": "1c370f912c3404e44b7aa679eb011ab2620d90440d6480dca359f3c3b5b8e41a",
   "introduction": [
     "Soạn 06/11/2026 từ v1.2, kết quả CAL-A (v1.1) và CAL-B (v1.2), và phân tích 60 bài lệch. Mọi quy tắc nằm **trong từng tiêu chí, tại từng mức**. Không có danh sách quy tắc chung bên ngoài; quy tắc dùng cho nhiều tiêu chí được nhắc lại ở mỗi tiêu chí.",
     "Bản trình bày 07/11/2026 chỉ viết lại câu chữ để đọc được ngay trên màn chấm: điều kiện của từng mức ghi đầy đủ bằng lời, không dùng mã câu hỏi (Q1…) hay ký hiệu (K, H, N). **Không đổi quy tắc, ngưỡng hay mức so với bản 06/11.**",

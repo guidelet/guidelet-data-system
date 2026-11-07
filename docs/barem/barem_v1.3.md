@@ -319,14 +319,14 @@ Các mức dưới đây đếm trên **danh sách tên ở chỗ quan trọng**
 | Đề | Tên (AOJ) | Ký hiệu trong đề [chưa xác minh] |
 |---|---|---|
 | p02257 | Prime Numbers | `N` |
-| p02258 | Maximum Profit | `n`, `R` (R_t) |
-| p02268 | Search II (Binary Search) | `n`, `S`, `q`, `T` |
+| p02258 | Maximum Profit | `n`, `R`, `R_t`; R = dạng mảng của R_t trong code |
+| p02268 | Search II (Binary Search) | `n`, `S`, `q`, `T`, `C` |
 | p02269 | Dictionary | `n`, `str`, lệnh `insert`, `find` |
-| p02393 | Sorting Three Numbers | `a`, `b`, `c` |
+| p02393 | Sorting Three Numbers | Đề không đặt tên biến (three integers) |
 | p02396 | Print Test Cases | `x`, `i` (Case i) |
 | p02398 | How Many Divisors | `a`, `b`, `c` |
 | p02401 | Simple Calculator | `a`, `op`, `b` |
-| p02408 | Finding Missing Cards | `n`, chất `S`, `H`, `C`, `D`, số |
+| p02408 | Finding Missing Cards | `n`, `S`, `H`, `C`, `D` |
 | p02412 | How many ways? | `n`, `x` |
 | p02417 | Counting Characters | — |
 | p02418 | Ring | `s`, `p` |

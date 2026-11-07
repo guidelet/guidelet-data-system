@@ -12,6 +12,7 @@ from app.scoring.rubric_seed import (
     VerifySymbolsOptions,
     audit_rubric,
     seed_rubric,
+    update_unverified_symbols,
     verify_symbols,
 )
 from app.scoring.symbols import LOOKUP_PATH, SymbolCheckOptions, check_symbols
@@ -64,3 +65,17 @@ def verify_symbol_command(**kwargs):
     except ValueError as error:
         raise click.ClickException(str(error)) from error
     click.echo("SYMBOL_VERIFIED " + json.dumps(report, ensure_ascii=False))
+
+
+@rubric_cli.command("update-symbols")
+@click.option("--lookup", type=click.Path(exists=True, dir_okay=False, path_type=Path), default=LOOKUP_PATH)
+@with_appcontext
+def update_symbol_command(lookup):
+    """Update unverified references only; print committed before/after audit."""
+    try:
+        report = update_unverified_symbols(db.session, lookup)
+    except (OSError, ValueError) as error:
+        raise click.ClickException(str(error)) from error
+    for row in report.pop("updates"):
+        click.echo("SYMBOL_UPDATED " + json.dumps(row, ensure_ascii=False))
+    click.echo("SYMBOL_UPDATE_SUMMARY " + json.dumps(report))
