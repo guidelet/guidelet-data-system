@@ -82,3 +82,27 @@ def verify_symbols(session, options):
         row.source_reference = options.source_reference.strip()
         result = {"problem_id": row.problem_id, "symbols": row.symbols, "verified": True, "verified_by": row.verified_by, "verified_at": row.verified_at.isoformat(), "source_reference": row.source_reference}
     return result
+
+
+def update_unverified_symbols(session, lookup_path):
+    """Atomically refresh existing unverified references, never seed or verify."""
+    references = sorted(read_lookup(lookup_path), key=lambda row: row.problem_id)
+    if any(row.verified for row in references):
+        raise ValueError("Updates must remain unverified")
+    updates = []
+    with UnitOfWork(session, mode="request"):
+        repository = RubricRepository(session)
+        for reference in references:
+            row = repository.symbol_reference(reference.problem_id)
+            if row is None:
+                raise ValueError(f"Unknown problem reference {reference.problem_id}; seed first")
+            if row.verified:
+                raise ValueError(f"Already verified: {row.problem_id}; refusing update")
+            before = {column.name: getattr(row, column.name) for column in row.__table__.columns}
+            values = reference.model_dump()
+            if any(getattr(row, key) != value for key, value in values.items()):
+                for key, value in values.items():
+                    setattr(row, key, value)
+                after = {column.name: getattr(row, column.name) for column in row.__table__.columns}
+                updates.append({"problem_id": row.problem_id, "before": before, "after": after})
+    return {"checked": len(references), "updated": len(updates), "unchanged": len(references) - len(updates), "updates": updates}

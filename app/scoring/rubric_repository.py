@@ -38,7 +38,7 @@ class RubricRepository:
             self.session.execute(insert(ProblemSymbolLookup).values(**reference.model_dump()).on_conflict_do_nothing())
 
     def symbol_reference(self, problem_id):
-        return self.session.scalar(select(ProblemSymbolLookup).where(ProblemSymbolLookup.problem_id == problem_id).with_for_update())
+        return self.session.scalar(select(ProblemSymbolLookup).where(ProblemSymbolLookup.problem_id == problem_id).with_for_update().execution_options(populate_existing=True))
 
 
 def audit_summary(rows):

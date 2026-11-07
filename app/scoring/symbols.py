@@ -30,12 +30,45 @@ def read_lookup(path=LOOKUP_PATH):
 
 
 class StatementText(HTMLParser):
+    BLOCK_TAGS = {"p", "div", "section", "h1", "h2", "h3", "h4", "li", "tr", "td", "th", "br", "pre"}
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
+        self.ignored_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style"}:
+            self.ignored_depth += 1
+        if tag in self.BLOCK_TAGS or tag in {"script", "style"}:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style"} and self.ignored_depth:
+            self.ignored_depth -= 1
+        if tag in self.BLOCK_TAGS or tag in {"script", "style"}:
+            self.parts.append(" ")
 
     def handle_data(self, data):
-        self.parts.append(data)
+        if not self.ignored_depth:
+            self.parts.append(data)
+
+
+def symbol_occurrences(body, symbol):
+    """Whole notation tokens, excluding the English article a/A in prose.
+
+    Math delimiters/punctuation and declarations ("integer a is ...") keep a
+    variable meaningful; a followed by an ordinary word is an article. This
+    conservative lexical check is evidence for human review, not verification.
+    """
+    pattern = re.compile(r"(?<!\w)" + re.escape(symbol) + r"(?!\w)")
+    for match in pattern.finditer(body):
+        if len(symbol) == 1 and symbol.lower() == "a":
+            following = re.match(r"\s+([A-Za-z]{2,})\b", body[match.end():])
+            declaration = re.search(r"\b(?:integer|integers|number|numbers|variable|variables|value|values)\s+$", body[:match.start()], re.I)
+            if following and following[1].lower() not in {"and", "or", "mod"} and not declaration:
+                continue
+        yield match
 
 
 @dataclass(frozen=True)
@@ -64,13 +97,12 @@ def check_symbols(options):
             raw = raw_bytes.decode("utf-8")
             parser = StatementText()
             parser.feed(raw)
-            statements.append((str(path), " ".join(" ".join(parser.parts).split())))
+            statements.append((str(path), " ".join("".join(parser.parts).split())))
         symbols = []
         for symbol in row.symbols:
             excerpts = []
-            pattern = re.compile(r"(?<!\w)" + re.escape(symbol) + r"(?!\w)")
             for path, body in statements:
-                for match in pattern.finditer(body):
+                for match in symbol_occurrences(body, symbol):
                     excerpts.append({"path": path, "excerpt": body[max(0, match.start()-options.context_chars):match.end()+options.context_chars]})
             symbols.append({"symbol": symbol, "found": bool(excerpts), "excerpts": excerpts})
         report.append({"problem_id": row.problem_id, "verified": row.verified, "source_directory": str(root), "files": [str(p) for p in matches], "file_sha256": hashes, "symbols": symbols, "status": "no_symbols_declared" if not row.symbols else "checked" if matches else "statement_not_found"})

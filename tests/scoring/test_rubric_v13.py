@@ -24,7 +24,7 @@ def test_json_regenerates_exactly_and_every_source_row_matches_by_id():
     assert data == compile_source()
     assert data.source_sha256 == hashlib.sha256(content.encode()).hexdigest()
     # Pin the entire original Appendix A, including metadata, decisions and tables.
-    assert data.source_sha256 == "2ca81c4531b490c20cbed319311e00ea9f157704f3c9f2bb9cef2b66739d2a5d"
+    assert data.source_sha256 == "1c370f912c3404e44b7aa679eb011ab2620d90440d6480dca359f3c3b5b8e41a"
     for key in ("B1", "B2", "B3"):
         section = content.split("## " + key + ".", 1)[1].split("\n## ", 1)[0]
         criterion = data.criteria[key]

@@ -17,7 +17,7 @@
       "R",
       "R_t"
     ],
-    "source_text": "`n`, `R` (R_t)",
+    "source_text": "`n`, `R`, `R_t`; R = dạng mảng của R_t trong code",
     "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
     "verified": false
   },
@@ -28,9 +28,10 @@
       "n",
       "S",
       "q",
-      "T"
+      "T",
+      "C"
     ],
-    "source_text": "`n`, `S`, `q`, `T`",
+    "source_text": "`n`, `S`, `q`, `T`, `C`",
     "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
     "verified": false
   },
@@ -50,12 +51,8 @@
   {
     "problem_id": "codenet-p02393",
     "title": "Sorting Three Numbers",
-    "symbols": [
-      "a",
-      "b",
-      "c"
-    ],
-    "source_text": "`a`, `b`, `c`",
+    "symbols": [],
+    "source_text": "Đề không đặt tên biến (three integers)",
     "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
     "verified": false
   },
@@ -104,7 +101,7 @@
       "C",
       "D"
     ],
-    "source_text": "`n`, chất `S`, `H`, `C`, `D`, số",
+    "source_text": "`n`, `S`, `H`, `C`, `D`",
     "source_reference": "docs/barem/barem_v1.3.md#bảng-tra-ký-hiệu-đề (Phụ lục A; chưa đối chiếu statements/)",
     "verified": false
   },
