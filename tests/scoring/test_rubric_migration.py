@@ -1,11 +1,14 @@
 """Real PostgreSQL 16 upgrade/seed/downgrade preserves nonempty legacy tables."""
 import json
 from pathlib import Path
+from threading import Thread
+from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from flask import current_app
 from flask_migrate import check, downgrade, upgrade
 from sqlalchemy import create_engine, inspect, text
 
@@ -148,3 +151,46 @@ def test_checklist_migration_keeps_old_columns_and_refuses_audit_loss(rubric_old
     db.session.rollback()
     assert db.session.scalar(text("SELECT checklist FROM calibration_record WHERE id='v1.1'")) == {}
     assert old_columns(snapshot()) == old_columns(before)
+
+
+def test_checklist_downgrade_refuses_concurrent_committed_answer(rubric_old_schema):
+    upgrade()
+    isolated = current_app._get_current_object()
+    with db.engine.connect() as connection:
+        relation = connection.scalar(text("SELECT 'calibration_record'::regclass::oid"))
+    outcome = []
+
+    def rollback_schema():
+        with isolated.app_context():
+            try:
+                downgrade(revision="d13600000005")
+            except SystemExit:
+                outcome.append("refused")
+            else:
+                outcome.append("discarded")
+            finally:
+                db.session.remove()
+
+    with db.engine.connect() as writer:
+        transaction = writer.begin()
+        writer.execute(text("UPDATE calibration_record SET checklist='{}'::jsonb WHERE id='v1.1'"))
+        worker = Thread(target=rollback_schema, daemon=True)
+        worker.start()
+        try:
+            deadline = monotonic() + 5
+            waiting = False
+            while monotonic() < deadline:
+                with db.engine.connect() as observer:
+                    waiting = observer.scalar(text("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation=:relation AND NOT granted)"), {"relation": relation})
+                if waiting:
+                    break
+                sleep(.01)
+            assert waiting, "Downgrade must wait for the in-flight writer"
+            transaction.commit()
+        finally:
+            if transaction.is_active:
+                transaction.rollback()
+            worker.join(timeout=10)
+    assert not worker.is_alive()
+    assert outcome == ["refused"]
+    assert db.session.scalar(text("SELECT checklist FROM calibration_record WHERE id='v1.1'")) == {}

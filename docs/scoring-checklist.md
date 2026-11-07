@@ -53,8 +53,9 @@ dead-code reachability, correct statement-variable roles or code correctness.
 ## Persistence and compatibility
 
 Migration `d13600000006` only adds nullable JSONB `calibration_record.checklist`;
-there is no backfill or default. Old rows retain NULL. Downgrade refuses to
-discard non-NULL checklist audit data. Draft edits and corrections keep the
+there is no backfill or default. Old rows retain NULL. Downgrade locks the table
+before checking audit data, so an in-flight writer cannot race the check; it
+refuses to discard non-NULL checklist data. Draft edits and corrections keep the
 record's original rubricConfigId; legacy versions do not require a v1.3 checklist.
 
 CSV preserves all 24 existing columns in order and appends source,

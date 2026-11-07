@@ -14,6 +14,7 @@ def upgrade():
 
 
 def downgrade():
+    op.execute(sa.text("LOCK TABLE calibration_record IN ACCESS EXCLUSIVE MODE"))
     if op.get_bind().scalar(sa.text("SELECT count(*) FROM calibration_record WHERE checklist IS NOT NULL")):
         raise RuntimeError("Checklist data exists; refusing to discard audit data")
     op.drop_column("calibration_record", "checklist")
