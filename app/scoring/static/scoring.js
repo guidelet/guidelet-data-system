@@ -4,6 +4,7 @@
   if (!page) return;
   const readOnly = page.dataset.readOnly === "true";
   const checklistMode = Boolean(document.getElementById("checklist-data"));
+  const conditionsMode = page.dataset.conditions === "true";
   const compactMode = page.dataset.compact === "true";
   document.documentElement.classList.add("js");
   const form = document.getElementById("score-form");
@@ -21,10 +22,10 @@
   function select(criterion, focus = false) {
     active = criterion;
     criteria.forEach(item => { item.open = checklistMode || item === active; item.classList.toggle("active", item === active); });
-    if (compactMode) criteria.forEach(item=>{item.hidden=item!==active;});
+    if (compactMode || conditionsMode) criteria.forEach(item=>{item.hidden=item!==active;});
     if (checklistMode && focus) active.scrollIntoView({block:"start"});
     document.querySelectorAll("[data-step]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.step === active.dataset.criterion)));
-    if (compactMode) document.querySelectorAll("[data-step]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.step===active.dataset.criterion)));
+    if (compactMode || conditionsMode) document.querySelectorAll("[data-step]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.step===active.dataset.criterion)));
     drawer.querySelectorAll(".drawer-criterion").forEach(item => { item.hidden = item.dataset.criterion !== active.dataset.criterion; });
     if (focus) active.querySelector("summary").focus();
   }
@@ -55,6 +56,7 @@
   const serialize = lines => ranges(lines).map(([a,b]) => a === b ? String(a) : `${a}..${b}`).join(",");
   const evidence = criterion => criterion.querySelector("[name$='_evidence']");
   function validate(criterion) {
+    if (conditionsMode) return criterion.dataset.ready === "true";
     const level = criterion.querySelector("input[type=radio]:checked")?.value;
     const lines = parseEvidence(evidence(criterion).value);
     const message = !level && attempted ? "Chọn một mức cho tiêu chí này." : lines === null ? "Bằng chứng phải có dạng 12,15..18 và nằm trong số dòng của bài." : ["1","2"].includes(level) && !lines.size ? "Mức 1–2 cần số dòng bằng chứng" : "";
@@ -66,6 +68,7 @@
     return Boolean(level) && !message;
   }
   function highlight() {
+    if (conditionsMode) {form.dispatchEvent(new Event("conditions-highlight"));return;}
     const sets = criteria.map(item => parseEvidence(evidence(item).value) || new Set());
     source.querySelectorAll(".code-line").forEach(line => {
       const labels = [];
@@ -93,9 +96,11 @@
   criteria.forEach(criterion => {
     criterion.addEventListener("focusin", () => { if (checklistMode && active!==criterion) select(criterion); });
     const input = evidence(criterion); input.hidden = true;
+    if (!conditionsMode) {
     const manual = document.createElement("input"); manual.type="text"; manual.className="evidence-manual"; manual.value=input.value;
     manual.setAttribute("aria-label", `Gõ bằng chứng ${criterion.dataset.criterion}`); input.after(manual);
     manual.addEventListener("input", () => { input.value=manual.value; syncEvidence(criterion); changed(); });
+    }
     input.addEventListener("input", () => syncEvidence(criterion));
     criterion.querySelector("summary").addEventListener("click", event => { event.preventDefault(); select(criterion,true); });
     criterion.querySelectorAll("input[type=radio]").forEach(radio => {
@@ -179,6 +184,7 @@
   document.querySelector("header form")?.addEventListener("submit",event => { if (dirty && !confirm("Đăng xuất khi có thay đổi chưa lưu?")) event.preventDefault(); else dirty=false; });
   window.addEventListener("beforeunload",event => { if (dirty) { event.preventDefault(); event.returnValue=""; } });
   function checkForm() {
+    if (conditionsMode && !form.dispatchEvent(new Event("conditions-validate",{cancelable:true}))) return false;
     if(compactMode && !form.dispatchEvent(new Event("compact-validate",{cancelable:true}))) return false;
     attempted=true;
     const invalid=criteria.filter(item => !validate(item));
@@ -196,8 +202,9 @@
     if (readOnly && (command && ["s","enter"].includes(key) || ["1","2","3","4","n","backspace","enter","e"].includes(key))) { event.preventDefault(); return; }
     if (command && !event.altKey && ["s","enter"].includes(key)) { event.preventDefault(); submit(key==="s" ? "save" : "next"); return; }
     if (command || event.altKey) return;
-    if (compactMode && key==="tab") {event.preventDefault();move(event.shiftKey ? -1 : 1);return;}
+    if ((compactMode || conditionsMode) && key==="tab") {event.preventDefault();move(event.shiftKey ? -1 : 1);return;}
     if (compactMode && key==="enter" && event.target.closest(".confirm-group,.confirm-names,summary")) return;
+    if (conditionsMode && (["1","2","3","4","n","backspace","e"].includes(key) || key==="enter" && event.target.closest("button,input,summary,label,dfn"))) return;
     if (key==="escape") { if (drawer.open) { rubric(false); active.querySelector("summary").focus(); } else active.querySelectorAll(".snippet-picker[open]").forEach(item => { item.open=false; }); return; }
     if (event.target.closest("input:not([type=radio]):not([type=checkbox]),textarea,select,[contenteditable]:not([contenteditable=false])")) return;
     if (drawer.open) { if (key==="?") { event.preventDefault(); rubric(false); } return; }

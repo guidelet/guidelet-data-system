@@ -6,6 +6,7 @@ from app.models.types import SourcePlatform
 from app.scoring.checklist import SUPPORT
 from app.scoring.code_aids import analyze_code
 from app.scoring.compact import CONFIG
+from app.scoring.conditions_view import advisory_names, advisory_numbers
 from app.scoring.repository import ScoringRepository
 from app.scoring.rubric import CURRENT_RUBRIC
 
@@ -45,4 +46,7 @@ def checklist_view(session, submission, problem, version, values, compact=False)
                     row["evidence_overrides"] = json.loads(values[f"{key}_evidence_overrides"])
             except (ValueError, TypeError):
                 pass
-    return ChecklistView(CURRENT_RUBRIC, support, analyze_code(submission.code, submission.originalLanguage), answers, notation, compact, criteria)
+    aids = analyze_code(submission.code, submission.originalLanguage)
+    aids["short_names"] = advisory_names(submission.code, aids["language"], aids["declarations"], notation)
+    aids["numbers"] = advisory_numbers(submission.code, aids["language"])
+    return ChecklistView(CURRENT_RUBRIC, support, aids, answers, notation, compact, criteria)

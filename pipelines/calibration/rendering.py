@@ -162,4 +162,19 @@ def render_markdown(report: dict) -> str:
         sections.append("## Đồng thuận từng câu hỏi checklist")
         sections.append("So câu trả lời có cấu trúc, không so văn bản lý do và dòng bằng chứng; chỉ tính cặp có đủ hai câu trả lời.")
         sections.append(md_table(["Câu hỏi", "n", "Cặp thiếu", "Trùng", "% trùng"], [[r["question"], r["n"], r["missing_pairs"], r["same"], r["agreement_pct"]] for r in report["question_agreement"]]))
+    if "condition_agreement" in report:
+        sections.append(render_condition_agreement(report["condition_agreement"]))
     return "\n\n".join(sections) + "\n"
+
+
+def render_condition_agreement(rows):
+    return "\n\n".join([
+        "## Đồng thuận từng điều kiện (schema 3)",
+        "Chỉ tính cặp có đủ schema 3. Trùng lựa chọn gồm cả hai không tick; tỷ lệ trên hợp lựa chọn chỉ tính ít nhất một người tick. Dòng chỉ so ở điều kiện cả hai cùng tick. Không dùng các tỷ lệ này thay kappa.",
+        md_table(["Điều kiện", "n", "Cặp thiếu", "Cùng tick", "Chỉ A", "Chỉ B", "Cùng không tick", "% trùng", "% trên hợp lựa chọn"],
+                 [[r["condition"], r["n"], r["missing_pairs"], r["both_selected"], r["only_a"], r["only_b"], r["neither"], r["agreement_pct"], r["selected_union_agreement_pct"]] for r in rows]),
+        "### Dòng bằng chứng của điều kiện cùng tick",
+        "Trùng chính xác = hai tập dòng bằng nhau. Jaccard = tổng số dòng giao / tổng số dòng hợp; hợp rỗng không tính tỷ lệ.",
+        md_table(["Điều kiện", "n cùng tick", "% tập dòng bằng nhau", "% Jaccard dòng"],
+                 [[r["condition"], r["line_n"], r["line_exact_agreement_pct"], r["line_jaccard_pct"]] for r in rows]),
+    ])

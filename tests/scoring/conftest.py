@@ -301,3 +301,18 @@ def scoring_data(db_session):
     db_session.flush()
     return "scoring-cal-a", identifiers
 
+
+
+@pytest.fixture(autouse=True)
+def historical_checklist_contract(request, monkeypatch):
+    """Existing scoring cases retain schema 1/2 contracts; schema 3 opts in explicitly.
+
+    This patches only the format selector in tests, never the rubric/version,
+    persistence, permissions, validation or export implementation.
+    """
+    if request.node.get_closest_marker("conditions"):
+        return
+    from importlib import import_module
+    service = import_module("app.scoring.service")
+    monkeypatch.setattr(service, "uses_conditions", lambda current: False)
+    monkeypatch.setattr(scoring_routes, "uses_conditions", lambda current: False)
