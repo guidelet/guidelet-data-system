@@ -1,5 +1,8 @@
 # Barem v1.3 — PR 3
 
+Bản trình bày 07/11/2026 được cập nhật trong `scoring-display-fix`; các tham số
+được kiểm giữ nguyên. Xem [ghi chú hiển thị](scoring-display-fix.md).
+
 `docs/barem/barem_v1.3.md` chứa nguyên văn Phụ lục A đã cung cấp, gồm bảng
 D1/D2/D3/D5/D6/D7/D8 (nguồn không có D4). Không biên tập câu chữ. Hash trong JSON
 và test tính trên UTF-8 sau chuẩn hóa xuống dòng của Python, không đổi nội dung.

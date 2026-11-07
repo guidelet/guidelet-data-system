@@ -97,6 +97,10 @@ def test_conflicting_existing_v13_seed_is_rejected_without_overwrite(web):
 
 
 def test_readonly_audit_reports_all_old_tables_without_changes(web):
+    from app.extensions import db
+    # Emulate the CLI's fresh transaction after a preceding healthz test may
+    # have used the session-scoped test app's separate global session.
+    db.session.remove()
     before = RubricRepository(web.session).snapshot()
     result = web.app.test_cli_runner().invoke(args=["rubric", "audit"])
     assert result.exit_code == 0, result.output

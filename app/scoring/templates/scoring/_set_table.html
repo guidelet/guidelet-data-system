@@ -1,0 +1,3 @@
+<table><thead><tr><th>Tập</th><th>Vai trò</th><th>Số bài</th><th>Bạn đã chấm</th><th>Trạng thái</th></tr></thead><tbody>
+{% for row in table_rows %}<tr><td><a href="{{ url_for('scoring.set_detail', eval_set_id=row.eval_set.id) }}">{{ row.eval_set.id }}</a></td><td>{{ row.eval_set.role.value }}</td><td>{{ row.count }}</td><td>{{ row.completed }}</td><td>{{ 'Chỉ đọc' if row.archived else ('Đã nộp' if row.submitted else 'Chưa nộp') }}</td></tr>
+{% else %}<tr><td colspan="5">Chưa có tập chấm.</td></tr>{% endfor %}</tbody></table>

@@ -24,13 +24,15 @@ def test_json_regenerates_exactly_and_every_source_row_matches_by_id():
     assert data == compile_source()
     assert data.source_sha256 == hashlib.sha256(content.encode()).hexdigest()
     # Pin the entire original Appendix A, including metadata, decisions and tables.
-    assert data.source_sha256 == "badced5bf99e7ee6b439d99d8ce0e572be7eb2b5d1793c58a46b4cce6bd39243"
+    assert data.source_sha256 == "2ca81c4531b490c20cbed319311e00ea9f157704f3c9f2bb9cef2b66739d2a5d"
     for key in ("B1", "B2", "B3"):
         section = content.split("## " + key + ".", 1)[1].split("\n## ", 1)[0]
         criterion = data.criteria[key]
         for level in criterion.levels:
-            assert f"| **{level.id}** | {level.when} | {level.not_when} | {level.evidence} |" in section
-            assert level.evidence_required == (level.evidence != "Không cần")
+            assert all(value in section for value in level.when + level.not_when)
+            assert level.when_preamble in section and level.not_when_preamble in section
+            assert level.evidence in section
+            assert level.evidence_required == ("bắt buộc" in level.evidence.lower())
         for number, definition in enumerate(criterion.definitions, 1):
             assert definition.id == f"{key}.D{number}"
             columns = [definition.term, definition.meaning]
@@ -40,7 +42,7 @@ def test_json_regenerates_exactly_and_every_source_row_matches_by_id():
             assert "| " + " | ".join(columns) + " |" in section
         for question in criterion.questions:
             if key == "B3":
-                assert f"### Câu hỏi — {question.text}" in section
+                assert f"### Câu hỏi kiểm tra — {question.text}" in section
             else:
                 assert f"| {question.id} | {question.text} | {question.answer} |" in section
         for item in criterion.items:
@@ -59,6 +61,8 @@ def test_json_regenerates_exactly_and_every_source_row_matches_by_id():
 def test_named_decisions_and_groups_live_in_data():
     data = RubricV13.model_validate(CURRENT_RUBRIC)
     p = data.parameters
+    import json
+    assert p.model_dump() == json.loads((Path(__file__).parents[1] / 'fixtures/rubric_v13_parameters_before_display.json').read_text(encoding='utf-8'))
     assert p.na_max_code_lines == 15
     assert set(p.code_line_exclusions) == {"blank", "braces_only", "include_import_using_package", "comments_only", "competition_template"}
     assert p.b2_level1_ratio == 0.5 and p.b2_level1_operator == ">"
@@ -102,20 +106,22 @@ def test_v13_is_default_and_reference_is_read_only_without_a_score_form(web):
     assert 'href="/score/rubric/v1.3"' in page
     assert "Xem barem hiện hành (v1.3)" in page
     assert "Nội dung tham khảo hiện hành" not in page
-    assert html.escape(CURRENT_RUBRIC["criteria"]["B1"]["levels"][0]["when"]) in page
+    assert "không quá 15 dòng code" in page
     response = web.client.get("/score/rubric/v1.3")
     assert response.status_code == 200
     reference = response.get_data(as_text=True)
     # base.html has a logout form. A reference page must have no forms at all.
     assert "<form" not in reference
     assert "Barem v1.3" in reference
-    assert html.escape(CURRENT_RUBRIC["criteria"]["B2"]["levels"][0]["when"]) in reference
+    assert "<strong>Không có tên nào</strong>" in reference
+    from test_scoring_display import text as visible_text
+    rendered_text = visible_text(reference)
     for criterion in CURRENT_RUBRIC["criteria"].values():
         for level in criterion["levels"]:
-            assert level["when"] in html.unescape(reference)
-            assert level["not_when"] in html.unescape(reference)
+            for condition in level["when"] + level["not_when"]:
+                assert condition.replace('**','').replace('*','').replace('`','') in rendered_text
         for anchor in criterion["anchors"]:
-            assert anchor["submissions"] in html.unescape(reference)
+            assert anchor["submissions"].replace('`','') in rendered_text
     assert web.client.get("/score/rubric/unknown").status_code == 404
     assert web.client.post("/score/rubric/v1.3").status_code in (400, 404, 405)
 

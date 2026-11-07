@@ -3,6 +3,7 @@
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
+from app.labeling.mixed_repository import members_for_round
 from app.models.calibration import CalibrationRecord
 from app.models.eval import EvalSet, EvalSetMember
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
@@ -43,6 +44,9 @@ class ScoringRepository:
         return list(self.session.scalars(select(EvalSetMember.submissionId).where(
             EvalSetMember.evalSetId == identifier
         )))
+
+    def member_ids_for_round(self, identifier, number):
+        return [member.submissionId for member in members_for_round(self.session, identifier, number)]
 
     def submissions(self, identifiers: list[str]) -> list[Submission]:
         return list(self.session.scalars(select(Submission).where(

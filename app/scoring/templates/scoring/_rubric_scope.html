@@ -1,0 +1,7 @@
+{% if criterion.scope_data %}
+<div class="criterion-scope">
+<h4>Chấm ở {{ key }}</h4><ul>{% for value in criterion.scope_data.scored %}<li>{{ value|rubric_md }}</li>{% endfor %}</ul>
+<h4>Không chấm ở {{ key }}</h4><ul>{% for value in criterion.scope_data.not_scored %}<li>{{ value|rubric_md }}</li>{% endfor %}</ul>
+<h4>Lưu ý</h4><ul>{% for value in criterion.rules %}<li>{{ value|rubric_md }}</li>{% endfor %}</ul>
+</div>
+{% else %}<p class="criterion-scope"><strong>Phạm vi:</strong> {{ criterion.scope|rubric_md }}</p>{% endif %}

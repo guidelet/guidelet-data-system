@@ -1,6 +1,7 @@
 """Versioned rubric resources and a compatibility view for the existing screen."""
 
 import json
+import re
 from pathlib import Path
 
 from app.scoring.rubric_schema import RubricV13
@@ -45,9 +46,12 @@ def rubric_view(version):
         criteria[key] = {
             "title": f"{key} {item['title']}",
             "scope": " · ".join(item["scope"]["scored"] + item["scope"]["not_scored"]),
+            "scope_data": item["scope"], "rules": item["rules"],
+            "level_details": levels,
+            "level_intro": re.sub(r"\s*\(Q[1-6]\)", "", item["level_preamble"]),
             "notes": notes,
-            "levels": {level: levels[level]["when"] for level in ("1", "2", "3", "4")},
-            "level_notes": {level: levels[level]["not_when"] for level in ("1", "2", "3", "4")},
-            "na": levels["N/A"]["when"] if key == "B1" else next(rule for rule in item["rules"] if "N/A" in rule),
+            "levels": {level: " ".join([levels[level]["when_preamble"], *levels[level]["when"]]) for level in ("1", "2", "3", "4")},
+            "level_notes": {level: " ".join([levels[level]["not_when_preamble"], *levels[level]["not_when"]]) for level in ("1", "2", "3", "4")},
+            "na": " ".join(levels["N/A"]["when"]) if key == "B1" else next(rule for rule in item["rules"] if "N/A" in rule),
         }
-    return {"version": version, "rubricConfigId": version, "legend": data["introduction"][1], "global_rules": [], "criteria": criteria}
+    return {"version": version, "rubricConfigId": version, "legend": next(p for p in data["introduction"] if "4 mức:" in p), "global_rules": [], "criteria": criteria}

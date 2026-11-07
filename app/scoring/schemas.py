@@ -16,6 +16,7 @@ class SetSummary:
     count: int
     completed: int
     submitted: bool
+    archived: bool = False
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class SubmissionSummary:
     submission: Submission
     completed: bool
     submitted: bool
+    round: int | None = None
 
 
 @dataclass(frozen=True)

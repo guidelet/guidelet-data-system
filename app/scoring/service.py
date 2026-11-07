@@ -30,6 +30,7 @@ from app.scoring.schemas import (
     SetSummary,
     SubmissionSummary,
 )
+from app.scoring.set_policy import is_archived
 
 LOCAL_TIMEZONE = timezone(timedelta(hours=7))
 RATERS = frozenset({"hau", "khoi"})
@@ -80,7 +81,23 @@ def code_lines(code: str) -> list[str]:
     return code.splitlines()
 
 
-def ordered_submission_ids(session: Session, eval_set_id: str, rater_id: str) -> list[str]:
+def member_rounds(session, eval_set_id):
+    repository = ScoringRepository(session)
+    eval_set = repository.eval_set(eval_set_id)
+    if eval_set is None or eval_set.manifest.get("sampler") != "mixed-v2":
+        return {}
+    if eval_set.role == EvalSetRole.CAL0:
+        result = eval_set.manifest.get("practiceRound", {})
+    elif eval_set.role in (EvalSetRole.CALC, EvalSetRole.CALD):
+        result = {identifier: number for number in (1, 2) for identifier in repository.member_ids_for_round(eval_set_id, number)}
+    else:
+        return {}
+    if set(result) != set(repository.member_ids(eval_set_id)) or any(number not in (1, 2) for number in result.values()):
+        raise ScoringRejected("Tập thiếu thông tin vòng/lượt cố định.")
+    return result
+
+
+def ordered_submission_ids(session: Session, eval_set_id: str, rater_id: str, round_number=None) -> list[str]:
     """Read each problem once: problem, language value, submission identifier."""
     validate_rater(rater_id)
     repository = ScoringRepository(session)
@@ -89,7 +106,19 @@ def ordered_submission_ids(session: Session, eval_set_id: str, rater_id: str) ->
         members, key=lambda item: (item.problemId, item.originalLanguage.value, item.id)
     )]
     eval_set = repository.eval_set(eval_set_id)
+    rounds = member_rounds(session, eval_set_id)
+    if round_number is not None and round_number not in (1, 2):
+        raise ScoringRejected("Vòng/lượt phải là 1 hoặc 2.")
     if eval_set is not None and eval_set.manifest.get("sampler") == "mixed-v2":
+        if rounds:
+            ordered = []
+            for number in (1, 2):
+                group = [identifier for identifier in identifiers if rounds[identifier] == number]
+                seed = hashlib.sha256(f"{eval_set.randomSeed}:{eval_set_id}:{rater_id}:{number}".encode()).digest()
+                random.Random(int.from_bytes(seed, "big")).shuffle(group)
+                if round_number is None or round_number == number:
+                    ordered.extend(group)
+            return ordered
         seed = hashlib.sha256(f"{eval_set.randomSeed}:{eval_set_id}:{rater_id}".encode()).digest()
         random.Random(int.from_bytes(seed, "big")).shuffle(identifiers)
     return identifiers
@@ -240,6 +269,8 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
     validate_rater(rater_id)
 
     with UnitOfWork(session, mode="nested"):
+        if is_archived(eval_set_id):
+            raise ScoringRejected("Tập đã lưu trữ — chỉ đọc.")
         _lock(session, eval_set_id, rater_id)
         eval_set = ScoringRepository(session).eval_set(eval_set_id)
         member = ScoringRepository(session).member(eval_set_id, submission_id)
@@ -337,6 +368,8 @@ def submit_set(session: Session, eval_set_id: str, rater_id: str) -> int:
     validate_rater(rater_id)
 
     with UnitOfWork(session, mode="nested"):
+        if is_archived(eval_set_id):
+            raise ScoringRejected("Tập đã lưu trữ — chỉ đọc.")
         _lock(session, eval_set_id, rater_id)
         if ScoringRepository(session).eval_set(eval_set_id) is None:
             raise ScoringRejected("Không tìm thấy tập chấm.")
@@ -392,19 +425,20 @@ def set_summaries(session: Session, rater_id: str) -> list[SetSummary]:
         own = effective_records(session, eval_set.id, rater_id)
         submitted = (count > 0 and len(own) == count
                      and all(record.submittedAt is not None for record, _ in own.values()))
-        rows.append(SetSummary(eval_set, count, len(own), submitted))
+        rows.append(SetSummary(eval_set, count, len(own), submitted, is_archived(eval_set.id)))
     return rows
 
 
-def submission_summaries(session: Session, eval_set_id: str, rater_id: str) -> list[SubmissionSummary]:
-    identifiers = ordered_submission_ids(session, eval_set_id, rater_id)
+def submission_summaries(session: Session, eval_set_id: str, rater_id: str, round_number=None) -> list[SubmissionSummary]:
+    identifiers = ordered_submission_ids(session, eval_set_id, rater_id, round_number)
+    rounds = member_rounds(session, eval_set_id)
     own = effective_records(session, eval_set_id, rater_id)
     submissions = {item.id: item for item in ScoringRepository(session).submissions(identifiers)}
     rows = []
     for number, identifier in enumerate(identifiers, 1):
         current = own.get(identifier)
         rows.append(SubmissionSummary(number, submissions[identifier], current is not None,
-                                      current is not None and current[0].submittedAt is not None))
+                                      current is not None and current[0].submittedAt is not None, rounds.get(identifier)))
     return rows
 
 
@@ -426,15 +460,17 @@ def indentation_hints(code: str, language: object) -> IndentationHints:
     return IndentationHints({line: "; ".join(messages) for line, messages in grouped.items()})
 
 
-def scoring_navigation(session: Session, eval_set_id: str, submission_id: str, rater_id: str) -> ScoringNavigation:
-    identifiers = ordered_submission_ids(session, eval_set_id, rater_id)
+def scoring_navigation(session: Session, eval_set_id: str, submission_id: str, rater_id: str, round_number=None) -> ScoringNavigation:
+    if round_number is None:
+        round_number = member_rounds(session, eval_set_id).get(submission_id)
+    identifiers = ordered_submission_ids(session, eval_set_id, rater_id, round_number)
     if submission_id not in identifiers:
         raise ScoringNotFound(submission_id)
     index = identifiers.index(submission_id)
     own = effective_records(session, eval_set_id, rater_id)
     following = identifiers[index + 1:] + identifiers[:index + 1]
     return ScoringNavigation(
-        index + 1, len(identifiers), len(own),
+        index + 1, len(identifiers), sum(identifier in own for identifier in identifiers),
         identifiers[index - 1] if index else None,
         identifiers[index + 1] if index + 1 < len(identifiers) else None,
         next((identifier for identifier in following if identifier not in own), None),

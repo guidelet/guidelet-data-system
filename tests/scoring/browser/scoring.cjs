@@ -20,7 +20,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
    assert.equal(await scope.isVisible(),true);
    for(const note of await page.locator(`[data-criterion=${id}].criterion .level-note`).all()){
      assert.equal(await note.isVisible(),true);
-     assert.equal(await note.locator('em').evaluate(e=>getComputedStyle(e).fontStyle),'italic');
+     assert.ok(await note.locator('strong').count()>0);
+     assert.ok(Number(await note.locator('strong').first().evaluate(e=>getComputedStyle(e).fontWeight))>=600);
      assert.equal(await note.evaluate(e=>getComputedStyle(e).webkitLineClamp),'none');
    }
  }
@@ -99,7 +100,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  assert.equal(await page.locator('.drawer-criterion:visible').getAttribute('data-criterion'),'B2');
  await page.screenshot({path:`${out}/help-drawer.png`});await page.keyboard.press('Escape');
  await step('B1').focus();await page.keyboard.press('d');assert.equal(await page.locator('#problem-panel iframe').isVisible(),true);
- assert.equal(await page.locator('#problem-panel iframe').getAttribute('sandbox'),'');
+ assert.equal(await page.locator('#problem-panel iframe').getAttribute('sandbox'),'allow-scripts');
+ assert.equal((await page.locator('#problem-panel iframe').getAttribute('sandbox')).includes('allow-same-origin'),false);
  await page.screenshot({path:`${out}/wide-problem.png`});await page.keyboard.press('d');
  await page.keyboard.press('w');assert.match(await page.locator('#source-code').textContent(),/·/);await page.keyboard.press('w');
  assert.equal(await page.locator('#source-code').textContent(),process.env.SCORING_TEST_CODE);
