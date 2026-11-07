@@ -1,0 +1,55 @@
+{
+  "version": "v1.3",
+  "source": "docs/barem/barem_v1.3.md",
+  "template_helpers": ["chmin", "chmax", "gcd", "lcm", "modpow", "mod_pow", "qpow", "readInt", "fastRead"],
+  "ignored_declarations": {"PYTHON":["_","self","cls"],"JAVA":["main","args"],"C":["main"],"CPP":["main"]},
+  "exclusion_labels": {"blank":"Dòng trống","braces_only":"Dòng chỉ có ngoặc","include_import_using_package":"Include/import/using/package","comments_only":"Chú thích","competition_template":"Template thi đấu"},
+  "declaration_kinds": {"variable":"Biến","parameter":"Tham số","function":"Hàm/method","class":"Lớp","constant":"Hằng"},
+  "parameters": {
+    "repeat_min_lines": 2,
+    "repeat_level2_count": 2,
+    "repeat_level1_count": 3,
+    "level4_min_units": 2,
+    "misleading_min_count": 1,
+    "level4_min_domain_names": 1,
+    "short_name_length": 1
+  },
+  "builtins": {
+    "PYTHON": ["max", "min", "list", "str", "sum", "dict", "set", "input", "print", "len", "int", "float", "range", "type", "open"],
+    "C": ["getchar", "putchar", "printf", "scanf", "malloc", "free", "strlen"],
+    "CPP": ["getchar", "max", "min", "sort", "count", "vector", "string", "map", "set", "list", "cin", "cout"],
+    "JAVA": ["Math", "Enum", "String", "Integer", "System", "Object", "Scanner", "List", "Map", "Set"]
+  },
+  "name_labels": {
+    "counter": "Biến đếm",
+    "problem": "Lấy từ đề",
+    "clear": "Rõ vai trò",
+    "uninformative": "Không mang thông tin",
+    "misleading": "Gây hiểu nhầm"
+  },
+  "fields": {
+    "B1": [
+      {"key":"code_lines","question":"Q1","type":"number","label":"Số dòng code sau khi loại"},
+      {"key":"repeat_count","question":"Q2","type":"number","label":"Số lần xuất hiện của đoạn lặp (0 nếu không có)"},
+      {"key":"repeat_lines","question":"Q2","type":"text","label":"Dòng của từng bản lặp"},
+      {"key":"mergeable","question":"Q3","type":"boolean","label":"Gộp hợp lý được (không có lặp: chọn Không)"},
+      {"key":"merge_reason","question":"Q3","type":"text","label":"Lý do khó gộp"},
+      {"key":"mixed","question":"Q4","type":"boolean","label":"Có khối gộp nhiều trách nhiệm"},
+      {"key":"units","question":"Q5","type":"number","label":"Số đơn vị tự viết"},
+      {"key":"reused","question":"Q5","type":"boolean","label":"Có đơn vị dùng lại hoặc nhận tham số"},
+      {"key":"inconsistent","question":"Q5","type":"boolean","label":"Tách đơn vị chưa nhất quán"},
+      {"key":"blank_changes","question":"Q6","type":"boolean","label":"Đánh giá thay đổi khi thêm dòng trống"}
+    ],
+    "B2": [
+      {"key":"names_reviewed","question":"Q1","type":"boolean","label":"Đã rà danh sách tên quan trọng (kể cả danh sách rỗng)"},
+      {"key":"statement_reviewed","question":"Q2","type":"boolean","label":"Đã mở và đối chiếu đề"},
+      {"key":"hard_expression","question":"Q3","type":"boolean","label":"Có biểu thức khó đọc"},
+      {"key":"expression_lines","question":"Q3","type":"text","label":"Dòng biểu thức khó đọc"}
+    ],
+    "B3": [
+      {"key":"dead_sites","question":"Q1","type":"number","label":"Số chỗ code chết hoặc code bị chú thích lại (trừ template)"},
+      {"key":"consistent","question":"Q1","type":"boolean","label":"Nhất quán quy ước ngôn ngữ ở mọi chỗ"},
+      {"key":"comments_appropriate","question":"Q1","type":"boolean","label":"Chú thích (nếu có) đúng chỗ"}
+    ]
+  }
+}

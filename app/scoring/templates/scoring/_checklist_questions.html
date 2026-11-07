@@ -1,0 +1,26 @@
+<fieldset class="checklist-answer-fields" disabled><section class="checklist-questions" data-checklist="{{ criterion }}">
+<h3>Câu hỏi kiểm tra — bắt buộc trả lời</h3>
+{% set answer=checklist_view.answers.get(criterion,{}) %}
+{% for question in checklist_view.rubric.criteria[criterion].questions %}
+<div class="checklist-question" data-question="{{ question.id }}"><h4>{{ question.text|rubric_md }}</h4><div>{{ question.answer|rubric_md }}</div>
+{% for field in checklist_view.support.fields[criterion] if field.question == question.id %}
+<label class="field">{{ field.label }}
+{% if field.type == 'boolean' %}<select data-answer="{{ field.key }}" required><option value="">Chưa trả lời</option><option value="true" {% if answer.get(field.key) is sameas true %}selected{% endif %}>Có</option><option value="false" {% if answer.get(field.key) is sameas false %}selected{% endif %}>Không</option></select>
+{% else %}<input data-answer="{{ field.key }}" type="{{ 'number' if field.type == 'number' else 'text' }}" {% if field.type == 'number' %}required min="0" step="1"{% endif %} value="{{ answer.get(field.key,'') }}">{% endif %}</label>
+{% endfor %}
+{% if criterion == 'B2' and question.id == 'Q1' %}
+<div class="name-list"><table><thead><tr><th>Quan trọng</th><th>Tên · Loại / gợi ý</th><th>Dòng</th><th>Nhãn</th><th>Ý nghĩa nghiệp vụ</th></tr></thead><tbody id="name-candidates"></tbody></table><button type="button" id="add-name">Thêm tên thủ công</button></div>
+{% endif %}
+{% if criterion == 'B3' %}
+{% for item in checklist_view.rubric.criteria.B3['items'] %}{% set val=answer.get('items',{}).get(item.id,{}) %}
+<div class="checklist-item" data-item="{{ item.id }}"><label><strong>{{ item.id }}</strong> {{ item.text|rubric_md }}<select data-present required><option value="">Chưa trả lời</option><option value="true" {% if val.get('present') is sameas true %}selected{% endif %}>Có</option><option value="false" {% if val.get('present') is sameas false %}selected{% endif %}>Không</option></select></label><label>Dòng <input type="text" data-lines value="{{ val.get('lines','') }}"></label></div>
+{% endfor %}
+{% endif %}</div>
+{% endfor %}
+<details class="code-aids" open><summary>Công cụ hỗ trợ — chỉ gợi ý, cần kiểm lại</summary>
+{% if criterion == 'B1' %}<p>Đếm {{ checklist_view.aids.code_lines }} dòng code. Người chấm xác nhận số cuối cùng ở câu hỏi trên.</p><details><summary>Các dòng bị loại</summary><ul>{% for row in checklist_view.aids.excluded %}<li>Dòng {{ row.line }} · {{ checklist_view.support.exclusion_labels[row.reason] }}: <code>{{ row.text }}</code></li>{% endfor %}</ul></details><h4>Cặp dòng nghi lặp sau chuẩn hóa token</h4><ul>{% for pair in checklist_view.aids.duplicates %}<li>{{ pair.first|join(', ') }} ↔ {{ pair.second|join(', ') }}</li>{% else %}<li>Không có gợi ý; không đồng nghĩa chắc chắn không lặp.</li>{% endfor %}</ul>
+{% elif criterion == 'B3' %}<p>Gợi ý {{ checklist_view.aids.dead_sites }} chỗ code chết/code bị chú thích lại; trừ template.</p><ul>{% for row in checklist_view.aids.unused %}<li>Định danh có thể chưa dùng: {{ row.name }} · dòng {{ row.line }}</li>{% endfor %}{% for row in checklist_view.aids.commented_code %}<li>Chú thích giống code · dòng {{ row.line }}: <code>{{ row.text }}</code></li>{% endfor %}{% for line,message in hints.by_line.items() %}<li>Thụt lề · {{ "toàn tệp" if line == 0 else "dòng " ~ line }}: {{ message }}</li>{% endfor %}</ul>
+{% endif %}
+{% if criterion in ['B2','B3'] %}<p>Nghi lỗi mã hóa — bỏ qua: {{ checklist_view.aids.encoding_lines|join(', ') or 'không có gợi ý' }}. Ghi câu hỏi nếu cần.</p>{% endif %}
+{% for warning in checklist_view.aids.warnings %}<p>{{ warning }}</p>{% endfor %}
+</details></section></fieldset>

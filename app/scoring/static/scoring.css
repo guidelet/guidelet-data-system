@@ -95,3 +95,9 @@ label.choice { align-items:flex-start; }.level-copy { flex:1; }.level-copy p { m
   .scoring-topbar { font-size:11px; gap:8px; }.scoring-topbar progress { width:60px; }
   .rubric-jump { display:none; }
 }
+
+.checklist-question,.checklist-item,.suggestion{border:1px solid #ccd6df;border-radius:6px;padding:12px;margin:12px 0}.checklist-definitions{margin:12px 0}.checklist-item{display:grid;grid-template-columns:1fr 120px;gap:10px}.name-list{overflow:auto}.name-list input[type=text]{min-width:95px;width:100%}.name-list input[type=number]{width:65px}.name-list select{min-width:145px}.name-list td{padding:5px}.encoding-suspect{background:#fff0b3!important;text-decoration:underline wavy #a33}.notation{margin-top:10px;overflow-wrap:anywhere}.suggestion{background:#eff8ef}.checklist-definitions dd{margin-bottom:14px}.code-aids li{margin:5px 0}
+#scoring-page[data-checklist-mode=true] .criterion{display:block}
+.checklist-questions label.field{display:flex;flex-direction:column;gap:6px}.checklist-questions label.field input,.checklist-questions label.field select{max-width:100%;box-sizing:border-box;width:100%;padding:7px}.encoding-suspect-run{background:#ffe29a;border-bottom:2px dashed #a43}
+.name-list table{min-width:580px;font-size:12px}.name-list td small,.name-warning{display:block;max-width:170px;font-size:11px}.name-warning{color:#875000}.name-list th:last-child{min-width:80px}
+.checklist-answer-fields{border:0;padding:0;margin:0;min-width:0}

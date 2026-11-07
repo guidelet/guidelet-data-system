@@ -10,6 +10,7 @@ from flask import (
     Response,
     abort,
     current_app,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -21,6 +22,8 @@ from flask.typing import ResponseReturnValue
 from werkzeug.security import check_password_hash
 
 from app.extensions import db
+from app.scoring.checklist import preview_checklist
+from app.scoring.checklist_service import checklist_view
 from app.scoring.display import FORMATTER, highlighted_code
 from app.scoring.export import (
     ExportForbidden,
@@ -240,6 +243,9 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         values["raterExperience"] = previous_experience(db.session, rater)
     error = None
     status = 200
+    definitions_open = not session.get("checklist_seen", False)
+    if rubric_context(current).record_config_id == "v1.3":
+        session["checklist_seen"] = True
 
     if request.method == "POST":
         action = request.form.get("action")
@@ -294,9 +300,29 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         rubric_info=rubric_context(current),
         highlight_css=FORMATTER.get_style_defs(".source-code"),
         values=values,
+        checklist_view=checklist_view(db.session, submission, problem, rubric_context(current).record_config_id, values),
+        definitions_open=definitions_open,
         submitted=current is not None and current[0].submittedAt is not None,
         error=error,
     ), status
+
+
+@scoring.post("/<eval_set_id>/<submission_id>/suggest")
+def suggest_levels(eval_set_id, submission_id):
+    try:
+        subject = score_subject(db.session, eval_set_id, submission_id)
+        current = effective_records(db.session, eval_set_id, session["scoring_rater"]).get(submission_id)
+        if rubric_context(current).record_config_id != "v1.3":
+            abort(400)
+        suggestions = preview_checklist(request.form.get("checklist"), subject.submission.code)
+        result = {}
+        for key, suggestion in suggestions.items():
+            result[key] = {"level": suggestion.level, "reasons_html": [str(rubric_markdown(r)) for r in suggestion.reasons]}
+        return jsonify(result)
+    except ScoringNotFound:
+        abort(404)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
 
 
 @scoring.get("/rubric/<version>")

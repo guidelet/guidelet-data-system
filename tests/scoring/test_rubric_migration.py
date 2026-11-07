@@ -4,6 +4,8 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from flask_migrate import check, downgrade, upgrade
 from sqlalchemy import create_engine, inspect, text
 
@@ -60,22 +62,29 @@ def snapshot():
     return rows
 
 
+def old_columns(rows):
+    # Only the newly added nullable column is excluded; every old value stays checked.
+    return {table: sorted(json.dumps({k: v for k, v in json.loads(row).items() if k != "checklist"}, sort_keys=True) for row in values) for table, values in rows.items()}
+
+
 def test_upgrade_seed_repeat_and_clean_downgrade_preserve_all_old_rows(rubric_old_schema):
     before = snapshot()
     upgrade()
     check()
     after_migration = snapshot()
-    assert before == after_migration
+    assert old_columns(before) == old_columns(after_migration)
+    assert db.session.scalar(text("SELECT count(*) FROM calibration_record WHERE checklist IS NOT NULL")) == 0
+    db.session.commit()
     assert {t: len(v) for t, v in before.items()} == {"calibration_record": 2, "quality_score": 2, "rubric_config": 3, "rubric_weight": 12}
     report = seed_rubric(db.session, RubricSeedOptions(SEEDS))
-    assert report["before"] == report["legacy_after"] == audit_summary(before)
+    assert report["before"] == report["legacy_after"] == audit_summary(after_migration)
     assert report["after"]["calibration_record"] == report["before"]["calibration_record"]
     assert report["after"]["quality_score"] == report["before"]["quality_score"]
     seeded = snapshot()
     seed_rubric(db.session, RubricSeedOptions(SEEDS))
     assert snapshot() == seeded
     downgrade(revision="d13600000004")
-    assert snapshot() == seeded
+    assert old_columns(snapshot()) == old_columns(seeded)
     assert "problem_symbol_lookup" not in inspect(db.engine).get_table_names()
     print("RUBRIC_MIGRATION_AUDIT " + json.dumps({"before": audit_summary(before), "after_migration": audit_summary(after_migration), "seed": report, "repeat_seed_unchanged": True, "downgrade_old_rows_unchanged": True}))
 
@@ -106,10 +115,14 @@ def test_empty_postgresql16_upgrade_and_model_check(app):
             upgrade()
             check()
             with db.engine.connect() as c:
-                assert c.scalar(text("SELECT version_num FROM alembic_version")) == "d13600000005"
+                config = Config("migrations/alembic.ini")
+                config.set_main_option("script_location", "migrations")
+                script = ScriptDirectory.from_config(config)
+                assert "d13600000005" in {revision.revision for revision in script.walk_revisions()}
+                assert c.scalar(text("SELECT version_num FROM alembic_version")) == script.get_current_head()
                 assert c.scalar(text("SELECT count(*) FROM quality_score")) == 0
                 assert c.scalar(text("SELECT count(*) FROM calibration_record")) == 0
-            print("RUBRIC_EMPTY_DB PostgreSQL16; base-to-d13600000005 upgrade PASS; model check PASS")
+            print("RUBRIC_EMPTY_DB PostgreSQL16; base-to-current-head (includes d13600000005) upgrade PASS; model check PASS")
     finally:
         with isolated.app_context():
             db.session.remove()
@@ -117,3 +130,21 @@ def test_empty_postgresql16_upgrade_and_model_check(app):
         with admin.connect() as c:
             c.execute(text(f'DROP DATABASE "{name}"'))
         admin.dispose()
+
+
+def test_checklist_migration_keeps_old_columns_and_refuses_audit_loss(rubric_old_schema):
+    before = snapshot()
+    upgrade()
+    after = snapshot()
+    assert old_columns(before) == old_columns(after)
+    columns = {row["name"]: row for row in inspect(db.engine).get_columns("calibration_record")}
+    assert columns["checklist"]["nullable"]
+    assert db.session.scalar(text("SELECT count(*) FROM calibration_record WHERE checklist IS NOT NULL")) == 0
+    db.session.commit()
+    db.session.execute(text("UPDATE calibration_record SET checklist='{}'::jsonb WHERE id='v1.1'"))
+    db.session.commit()
+    with pytest.raises(SystemExit):
+        downgrade(revision="d13600000005")
+    db.session.rollback()
+    assert db.session.scalar(text("SELECT checklist FROM calibration_record WHERE id='v1.1'")) == {}
+    assert old_columns(snapshot()) == old_columns(before)

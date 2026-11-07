@@ -55,7 +55,8 @@ def read_csv(response):
     reader = csv.DictReader(
         io.StringIO(response.data.decode("utf-8-sig"), newline="")
     )
-    assert reader.fieldnames == list(COLUMNS)
+    assert reader.fieldnames[:len(COLUMNS)] == list(COLUMNS)
+    assert reader.fieldnames[len(COLUMNS):] == ["source", "B1_suggested", "B2_suggested", "B3_suggested", "override_reason", "checklist", "round"]
     return list(reader)
 
 
@@ -159,7 +160,7 @@ def test_export_exact_values_and_multiline_notes(web):
     quality = effective_records(
         web.session, web.set_id, "hau"
     )[web.identifiers[0]][1]
-    assert row == {
+    assert {key: row[key] for key in COLUMNS} == {
         "recordId": record.id,
         "sourceSubmissionId": web.identifiers[0],
         "problemId": web.session.get(

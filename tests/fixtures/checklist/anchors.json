@@ -1,0 +1,693 @@
+[
+  {
+    "anchor": "B1.A1",
+    "criterion": "B1",
+    "language": "CPP",
+    "code": "int main(){\nint suit0=0;\nsuit0 += 1;\nint suit1=0;\nsuit1 += 1;\nint suit2=0;\nsuit2 += 1;\nint suit3=0;\nsuit3 += 1;\n}\n",
+    "answers": {
+      "code_lines": 9,
+      "repeat_count": 4,
+      "repeat_lines": "2..9",
+      "mergeable": true,
+      "merge_reason": "",
+      "mixed": false,
+      "units": 1,
+      "reused": false,
+      "inconsistent": false,
+      "blank_changes": false
+    },
+    "expected": "1",
+    "note": ""
+  },
+  {
+    "anchor": "B1.A2",
+    "criterion": "B1",
+    "language": "CPP",
+    "code": "int find(int x){\n int offset=x+1;\n return offset;\n}\nint insert(int y){\n int position=y+1;\n return position;\n}",
+    "answers": {
+      "code_lines": 6,
+      "repeat_count": 2,
+      "repeat_lines": "2..3,6..7",
+      "mergeable": true,
+      "merge_reason": "",
+      "mixed": false,
+      "units": 2,
+      "reused": false,
+      "inconsistent": false,
+      "blank_changes": false
+    },
+    "expected": "2",
+    "note": ""
+  },
+  {
+    "anchor": "B1.A3",
+    "criterion": "B1",
+    "language": "JAVA",
+    "code": "class Swap { int a,b,c,d,e,f; void solve(){\nint t=a; a=b; b=t;\nint u=c; c=d; d=u;\nint v=e; e=f; f=v;\n} }",
+    "answers": {
+      "code_lines": 4,
+      "repeat_count": 3,
+      "repeat_lines": "2..4",
+      "mergeable": false,
+      "merge_reason": "Các đối tượng khác vai trò; người chấm xác nhận khó gộp",
+      "mixed": false,
+      "units": 1,
+      "reused": false,
+      "inconsistent": false,
+      "blank_changes": false
+    },
+    "expected": "2",
+    "note": ""
+  },
+  {
+    "anchor": "B1.A4",
+    "criterion": "B1",
+    "language": "PYTHON",
+    "code": "x=input()\ny=input()\nz=input()\nprint(0)\nprint(1)\nprint(2)\nprint(3)\nprint(4)\nprint(5)\nprint(6)\nprint(7)\nprint(8)\nprint(9)\nprint(10)\nprint(11)\nprint(12)\nprint(13)\nprint(14)\nprint(15)\nprint(16)\n",
+    "answers": {
+      "code_lines": 20,
+      "repeat_count": 0,
+      "repeat_lines": "",
+      "mergeable": false,
+      "merge_reason": "",
+      "mixed": false,
+      "units": 1,
+      "reused": false,
+      "inconsistent": false,
+      "blank_changes": false
+    },
+    "expected": "3",
+    "note": ""
+  },
+  {
+    "anchor": "B1.A5",
+    "criterion": "B1",
+    "language": "PYTHON",
+    "code": "x=input()\ny=input()\nz=input()\nprint(0)\nprint(1)\nprint(2)\nprint(3)\nprint(4)\nprint(5)\nprint(6)\nprint(7)\nprint(8)\nprint(9)\nprint(10)\nprint(11)\nprint(12)\nprint(13)\nprint(14)\nprint(15)\nprint(16)\n",
+    "answers": {
+      "code_lines": 20,
+      "repeat_count": 0,
+      "repeat_lines": "",
+      "mergeable": false,
+      "merge_reason": "",
+      "mixed": false,
+      "units": 1,
+      "reused": false,
+      "inconsistent": false,
+      "blank_changes": true
+    },
+    "expected": "3",
+    "note": ""
+  },
+  {
+    "anchor": "B1.A6",
+    "criterion": "B1",
+    "language": "PYTHON",
+    "code": "n=int(input())\nprint(n)\n",
+    "answers": {
+      "code_lines": 2,
+      "repeat_count": 0,
+      "repeat_lines": "",
+      "mergeable": false,
+      "merge_reason": "",
+      "mixed": false,
+      "units": 1,
+      "reused": false,
+      "inconsistent": false,
+      "blank_changes": false
+    },
+    "expected": "N/A",
+    "note": ""
+  },
+  {
+    "anchor": "B2.A1",
+    "criterion": "B2",
+    "language": "PYTHON",
+    "code": "n=int(input())\nR=[int(input()) for _ in range(n)]\nprint(max(R))",
+    "answers": {
+      "names_reviewed": true,
+      "statement_reviewed": true,
+      "hard_expression": false,
+      "expression_lines": "",
+      "names": [
+        {
+          "name": "n",
+          "line": 1,
+          "label": "problem",
+          "domain": false
+        },
+        {
+          "name": "R",
+          "line": 2,
+          "label": "problem",
+          "domain": false
+        }
+      ]
+    },
+    "expected": "3",
+    "note": ""
+  },
+  {
+    "anchor": "B2.A2",
+    "criterion": "B2",
+    "language": "PYTHON",
+    "code": "for i in range(3):\n for j in range(3):\n  for k in range(3):\n   print(i,j,k)",
+    "answers": {
+      "names_reviewed": true,
+      "statement_reviewed": true,
+      "hard_expression": false,
+      "expression_lines": "",
+      "names": [
+        {
+          "name": "i",
+          "line": 1,
+          "label": "counter",
+          "domain": false
+        },
+        {
+          "name": "j",
+          "line": 2,
+          "label": "counter",
+          "domain": false
+        },
+        {
+          "name": "k",
+          "line": 3,
+          "label": "counter",
+          "domain": false
+        }
+      ]
+    },
+    "expected": "3",
+    "note": ""
+  },
+  {
+    "anchor": "B2.A3",
+    "criterion": "B2",
+    "language": "C",
+    "code": "int getchar(int ip){ return ip; }",
+    "answers": {
+      "names_reviewed": true,
+      "statement_reviewed": true,
+      "hard_expression": false,
+      "expression_lines": "",
+      "names": [
+        {
+          "name": "getchar",
+          "line": 1,
+          "label": "misleading",
+          "domain": false
+        },
+        {
+          "name": "ip",
+          "line": 1,
+          "label": "misleading",
+          "domain": false
+        }
+      ]
+    },
+    "expected": "1",
+    "note": ""
+  },
+  {
+    "anchor": "B2.A4",
+    "criterion": "B2",
+    "language": "CPP",
+    "code": "int a=0;\nint total=1;\nint limit=2;",
+    "answers": {
+      "names_reviewed": true,
+      "statement_reviewed": true,
+      "hard_expression": false,
+      "expression_lines": "",
+      "names": [
+        {
+          "name": "a",
+          "line": 1,
+          "label": "uninformative",
+          "domain": false
+        },
+        {
+          "name": "total",
+          "line": 2,
+          "label": "clear",
+          "domain": false
+        },
+        {
+          "name": "limit",
+          "line": 3,
+          "label": "clear",
+          "domain": false
+        }
+      ]
+    },
+    "expected": "2",
+    "note": ""
+  },
+  {
+    "anchor": "B2.A5",
+    "criterion": "B2",
+    "language": "CPP",
+    "code": "int b=0;\nint s=1;\nint r=2;",
+    "answers": {
+      "names_reviewed": true,
+      "statement_reviewed": true,
+      "hard_expression": false,
+      "expression_lines": "",
+      "names": [
+        {
+          "name": "b",
+          "line": 1,
+          "label": "uninformative",
+          "domain": false
+        },
+        {
+          "name": "s",
+          "line": 2,
+          "label": "uninformative",
+          "domain": false
+        },
+        {
+          "name": "r",
+          "line": 3,
+          "label": "uninformative",
+          "domain": false
+        }
+      ]
+    },
+    "expected": "1",
+    "note": ""
+  },
+  {
+    "anchor": "B3.A1",
+    "criterion": "B3",
+    "language": "CPP",
+    "code": "int main(){\nif(true){\nif(true){\nreturn 0;\n}\n}\n}",
+    "answers": {
+      "dead_sites": 0,
+      "consistent": false,
+      "comments_appropriate": false,
+      "items": {
+        "M1": {
+          "present": true,
+          "lines": "1"
+        },
+        "M2": {
+          "present": false,
+          "lines": ""
+        },
+        "M3": {
+          "present": false,
+          "lines": ""
+        },
+        "M4": {
+          "present": false,
+          "lines": ""
+        },
+        "M5": {
+          "present": false,
+          "lines": ""
+        },
+        "M6": {
+          "present": false,
+          "lines": ""
+        },
+        "M7": {
+          "present": false,
+          "lines": ""
+        },
+        "M8": {
+          "present": false,
+          "lines": ""
+        },
+        "M9": {
+          "present": false,
+          "lines": ""
+        },
+        "M10": {
+          "present": false,
+          "lines": ""
+        },
+        "M11": {
+          "present": false,
+          "lines": ""
+        }
+      }
+    },
+    "expected": "1",
+    "note": ""
+  },
+  {
+    "anchor": "B3.A2",
+    "criterion": "B3",
+    "language": "CPP",
+    "code": "int main(){\n if(true)\n return 0;\n   int value=1;\n}",
+    "answers": {
+      "dead_sites": 0,
+      "consistent": false,
+      "comments_appropriate": false,
+      "items": {
+        "M1": {
+          "present": false,
+          "lines": ""
+        },
+        "M2": {
+          "present": false,
+          "lines": ""
+        },
+        "M3": {
+          "present": true,
+          "lines": "1"
+        },
+        "M4": {
+          "present": false,
+          "lines": ""
+        },
+        "M5": {
+          "present": false,
+          "lines": ""
+        },
+        "M6": {
+          "present": false,
+          "lines": ""
+        },
+        "M7": {
+          "present": false,
+          "lines": ""
+        },
+        "M8": {
+          "present": false,
+          "lines": ""
+        },
+        "M9": {
+          "present": false,
+          "lines": ""
+        },
+        "M10": {
+          "present": false,
+          "lines": ""
+        },
+        "M11": {
+          "present": false,
+          "lines": ""
+        }
+      }
+    },
+    "expected": "2",
+    "note": ""
+  },
+  {
+    "anchor": "B3.A3",
+    "criterion": "B3",
+    "language": "CPP",
+    "code": "int main(){\n  if(true){\n    return 0;\n  }\n}",
+    "answers": {
+      "dead_sites": 0,
+      "consistent": false,
+      "comments_appropriate": false,
+      "items": {
+        "M1": {
+          "present": false,
+          "lines": ""
+        },
+        "M2": {
+          "present": false,
+          "lines": ""
+        },
+        "M3": {
+          "present": false,
+          "lines": ""
+        },
+        "M4": {
+          "present": false,
+          "lines": ""
+        },
+        "M5": {
+          "present": false,
+          "lines": ""
+        },
+        "M6": {
+          "present": false,
+          "lines": ""
+        },
+        "M7": {
+          "present": false,
+          "lines": ""
+        },
+        "M8": {
+          "present": true,
+          "lines": "1"
+        },
+        "M9": {
+          "present": false,
+          "lines": ""
+        },
+        "M10": {
+          "present": false,
+          "lines": ""
+        },
+        "M11": {
+          "present": false,
+          "lines": ""
+        }
+      }
+    },
+    "expected": "3",
+    "note": ""
+  },
+  {
+    "anchor": "B3.A4",
+    "criterion": "B3",
+    "language": "CPP",
+    "code": "// int helper(){\n//   return 1;\n// }\nint main(){\n int x=1;\n // printf(\"debug\");\n return x;\n}",
+    "answers": {
+      "dead_sites": 2,
+      "consistent": false,
+      "comments_appropriate": false,
+      "items": {
+        "M1": {
+          "present": false,
+          "lines": ""
+        },
+        "M2": {
+          "present": true,
+          "lines": "1"
+        },
+        "M3": {
+          "present": false,
+          "lines": ""
+        },
+        "M4": {
+          "present": false,
+          "lines": ""
+        },
+        "M5": {
+          "present": false,
+          "lines": ""
+        },
+        "M6": {
+          "present": false,
+          "lines": ""
+        },
+        "M7": {
+          "present": false,
+          "lines": ""
+        },
+        "M8": {
+          "present": false,
+          "lines": ""
+        },
+        "M9": {
+          "present": false,
+          "lines": ""
+        },
+        "M10": {
+          "present": false,
+          "lines": ""
+        },
+        "M11": {
+          "present": false,
+          "lines": ""
+        }
+      }
+    },
+    "expected": "1",
+    "note": "D3: this synthetic anchor has two disjoint comment-code sites; one contiguous site remains level 2."
+  },
+  {
+    "anchor": "B3.A5",
+    "criterion": "B3",
+    "language": "CPP",
+    "code": "int main(){\n int j=2;\n return j;\n}",
+    "answers": {
+      "dead_sites": 0,
+      "consistent": false,
+      "comments_appropriate": false,
+      "items": {
+        "M1": {
+          "present": false,
+          "lines": ""
+        },
+        "M2": {
+          "present": false,
+          "lines": ""
+        },
+        "M3": {
+          "present": false,
+          "lines": ""
+        },
+        "M4": {
+          "present": false,
+          "lines": ""
+        },
+        "M5": {
+          "present": false,
+          "lines": ""
+        },
+        "M6": {
+          "present": false,
+          "lines": ""
+        },
+        "M7": {
+          "present": false,
+          "lines": ""
+        },
+        "M8": {
+          "present": false,
+          "lines": ""
+        },
+        "M9": {
+          "present": false,
+          "lines": ""
+        },
+        "M10": {
+          "present": false,
+          "lines": ""
+        },
+        "M11": {
+          "present": false,
+          "lines": ""
+        }
+      }
+    },
+    "expected": "3",
+    "note": ""
+  },
+  {
+    "anchor": "B3.A6",
+    "criterion": "B3",
+    "language": "CPP",
+    "code": "int binaryserch(int n){\n return n;\n}",
+    "answers": {
+      "dead_sites": 0,
+      "consistent": false,
+      "comments_appropriate": false,
+      "items": {
+        "M1": {
+          "present": false,
+          "lines": ""
+        },
+        "M2": {
+          "present": false,
+          "lines": ""
+        },
+        "M3": {
+          "present": false,
+          "lines": ""
+        },
+        "M4": {
+          "present": false,
+          "lines": ""
+        },
+        "M5": {
+          "present": false,
+          "lines": ""
+        },
+        "M6": {
+          "present": false,
+          "lines": ""
+        },
+        "M7": {
+          "present": false,
+          "lines": ""
+        },
+        "M8": {
+          "present": false,
+          "lines": ""
+        },
+        "M9": {
+          "present": false,
+          "lines": ""
+        },
+        "M10": {
+          "present": false,
+          "lines": ""
+        },
+        "M11": {
+          "present": false,
+          "lines": ""
+        }
+      }
+    },
+    "expected": "3",
+    "note": ""
+  },
+  {
+    "anchor": "B3.A7",
+    "criterion": "B3",
+    "language": "CPP",
+    "code": "int main(){\n // ????\n return 0;\n}",
+    "answers": {
+      "dead_sites": 0,
+      "consistent": false,
+      "comments_appropriate": false,
+      "items": {
+        "M1": {
+          "present": false,
+          "lines": ""
+        },
+        "M2": {
+          "present": false,
+          "lines": ""
+        },
+        "M3": {
+          "present": false,
+          "lines": ""
+        },
+        "M4": {
+          "present": false,
+          "lines": ""
+        },
+        "M5": {
+          "present": false,
+          "lines": ""
+        },
+        "M6": {
+          "present": false,
+          "lines": ""
+        },
+        "M7": {
+          "present": false,
+          "lines": ""
+        },
+        "M8": {
+          "present": false,
+          "lines": ""
+        },
+        "M9": {
+          "present": false,
+          "lines": ""
+        },
+        "M10": {
+          "present": false,
+          "lines": ""
+        },
+        "M11": {
+          "present": false,
+          "lines": ""
+        }
+      }
+    },
+    "expected": "3",
+    "note": ""
+  }
+]

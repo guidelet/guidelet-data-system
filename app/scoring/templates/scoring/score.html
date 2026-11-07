@@ -2,7 +2,7 @@
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='scoring.css') }}">
 {% set findings = hints.by_line %}
-<div id="scoring-page" data-read-only="{{ 'true' if archived else 'false' }}">
+<div id="scoring-page" data-read-only="{{ 'true' if archived else 'false' }}" data-checklist-mode="{{ 'true' if checklist_view else 'false' }}">
 <nav class="scoring-topbar" aria-label="Điều hướng chấm">
   <a id="set-link" href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id, round=active_round|default(none)) }}">← {{ eval_set.id }}</a>
   {% if active_round %}<span class="round-label">{{ round_label }} {{ active_round }}</span>{% endif %}
@@ -40,6 +40,7 @@
     </div>
   </section>
   <section id="problem-panel"><iframe sandbox="allow-scripts" src="{{ url_for('scoring.problem_statement', eval_set_id=eval_set.id, submission_id=submission.id) }}" title="Nội dung đề"></iframe></section>
+  {% if checklist_view %}<aside class="notation panel"><h3>Ký hiệu đề đã xác nhận</h3>{% if checklist_view.notation %}<p>{{ checklist_view.notation.symbols|join(', ') or 'Đề không đặt tên biến' }}</p><p>{{ checklist_view.notation.source_reference }}</p><small>{{ checklist_view.notation.verified_by }} · {{ checklist_view.notation.verified_at }}</small>{% else %}<p>{{ 'Codeforces: đối chiếu trực tiếp đề gốc.' if problem.sourcePlatform.value == 'CODEFORCES' else 'Chưa có bảng ký hiệu được xác nhận; đối chiếu trực tiếp đề.' }}</p>{% endif %}</aside>{% endif %}
   <p id="indentation-message" class="screen-reader-status" role="status"></p>
   <label class="field quick-notes">Nhận xét nhanh
     <textarea name="freeNotes" form="score-form" rows="1" {% if archived %}readonly{% endif %}>{{ values.get('freeNotes', '') }}</textarea>
@@ -59,13 +60,22 @@
   <form method="post" id="score-form">
     {% if archived %}<fieldset disabled class="archived-controls">{% endif %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if checklist_view %}<noscript><p class="notice">Cần bật JavaScript để nhập hoặc sửa câu trả lời checklist. Checklist đã lưu chỉ đọc; có thể sửa mức và lý do dựa trên câu trả lời đã lưu.</p>{% if not values.get('checklist') %}<style>#score-form .save-buttons{display:none}</style>{% endif %}</noscript>{% endif %}
+    {% if checklist_view %}<input type="hidden" name="checklist" id="checklist-json" value="{{ values.get('checklist','') }}"><script type="application/json" id="checklist-data">{{ {'answers':checklist_view.answers,'support':checklist_view.support,'aids':checklist_view.aids,'parameters':checklist_view.rubric.parameters,'suggest_url':url_for('scoring.suggest_levels',eval_set_id=eval_set.id,submission_id=submission.id)}|tojson }}</script>{% endif %}
     {% for criterion in ['B1','B2','B3'] %}
     <details class="criterion" data-criterion="{{ criterion }}" open>
       <summary>{{ rubric.criteria[criterion].title|rubric_md }}</summary>
       {% with key=criterion, criterion=rubric.criteria[criterion] %}{% include 'scoring/_rubric_scope.html' %}{% endwith %}
+      {% if checklist_view %}
+      <details class="checklist-definitions" {% if definitions_open %}open{% endif %}><summary>Định nghĩa</summary><dl>{% for definition in checklist_view.rubric.criteria[criterion].definitions %}<dt>{{ definition.term|rubric_md }}</dt><dd>{{ definition.meaning|rubric_md }}{% if definition.does_not_count %}<div>Không tính: {{ definition.does_not_count|rubric_md }}</div>{% endif %}</dd>{% endfor %}</dl></details>
+      {% include 'scoring/_checklist_questions.html' %}
+      <section class="suggestion" data-suggestion="{{ criterion }}" aria-live="polite"><h3>Mức gợi ý</h3><p>Trả lời đủ checklist để tính gợi ý. Người chấm quyết định mức.</p></section>
+      <label class="field">Lý do chọn khác gợi ý<textarea name="{{ criterion }}_override_reason">{{ values.get(criterion ~ '_override_reason','') }}</textarea></label>
+      <h3>Bảng mức</h3>
+      {% endif %}
       <button type="button" class="criterion-help">Cách xét · ?</button>
       <fieldset><legend>{{ criterion }}</legend>
-        {% for level in ['1','2','3','4'] %}
+        {% for level in (['3','2','1','4'] if checklist_view else ['1','2','3','4']) %}
         {% set note = rubric.criteria[criterion].level_notes.get(level) %}
         <label class="choice" for="{{ criterion }}-{{ level }}" title="{{ rubric.criteria[criterion].levels[level]|rubric_plain }}{% if note %} {{ note|rubric_plain }}{% endif %}">
           <input id="{{ criterion }}-{{ level }}" type="radio" aria-describedby="{{ criterion }}-{{ level }}-description{% if note %} {{ criterion }}-{{ level }}-note{% endif %}" name="{{ criterion }}_level" value="{{ level }}" {% if values.get(criterion ~ '_level') == level %}checked{% endif %} required>
@@ -106,4 +116,5 @@
 </div>
 </div>
 <script src="{{ url_for('static', filename='scoring.js') }}" defer></script>
+{% if checklist_view %}<script src="{{ url_for('static', filename='checklist.js') }}" defer></script>{% endif %}
 {% endblock %}

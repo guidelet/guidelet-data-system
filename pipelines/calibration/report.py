@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from pipelines.calibration.checklist_report import extended_descriptives
 from pipelines.calibration.inputs import InputError, is_blank, prepare_inputs
 from pipelines.calibration.metrics import (
     confusion_matrix,
@@ -74,6 +75,7 @@ def build_report(args: CalibrationOptions) -> dict:
             "decision_threshold": None,
         },
         "languages": languages,
+        **extended_descriptives(a, b, ids),
     }
 
 

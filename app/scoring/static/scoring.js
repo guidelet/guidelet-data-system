@@ -3,6 +3,7 @@
   const page = document.getElementById("scoring-page");
   if (!page) return;
   const readOnly = page.dataset.readOnly === "true";
+  const checklistMode = Boolean(document.getElementById("checklist-data"));
   document.documentElement.classList.add("js");
   const form = document.getElementById("score-form");
   const criteria = [...document.querySelectorAll("details.criterion")];
@@ -13,16 +14,19 @@
   let active = criteria[0], lastLine = null, whitespace = false, showProblem = false;
   let dirty = false, submitting = false, attempted = false;
   const snapshot = () => JSON.stringify([...new FormData(form)].filter(([name]) => !["csrf_token", "action"].includes(name)));
-  const baseline = snapshot();
+  let baseline = snapshot();
+  form.addEventListener("checklist-ready", () => { baseline=snapshot(); dirty=false; });
   function changed() { if (readOnly) return; dirty = snapshot() !== baseline; document.title = (dirty ? "• " : "") + originalTitle; }
   function select(criterion, focus = false) {
     active = criterion;
-    criteria.forEach(item => { item.open = item === active; item.classList.toggle("active", item === active); });
+    criteria.forEach(item => { item.open = checklistMode || item === active; item.classList.toggle("active", item === active); });
+    if (checklistMode && focus) active.scrollIntoView({block:"start"});
     document.querySelectorAll("[data-step]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.step === active.dataset.criterion)));
     drawer.querySelectorAll(".drawer-criterion").forEach(item => { item.hidden = item.dataset.criterion !== active.dataset.criterion; });
     if (focus) active.querySelector("summary").focus();
   }
   const move = step => select(criteria[(criteria.indexOf(active) + step + criteria.length) % criteria.length], true);
+  if (checklistMode) criteria.forEach(item => item.querySelector(":scope > summary").addEventListener("click", event => event.preventDefault()));
   function parseEvidence(text) {
     const result = new Set();
     if (!text.trim()) return result;
@@ -83,6 +87,7 @@
     validate(criterion); changed();
   }
   criteria.forEach(criterion => {
+    criterion.addEventListener("focusin", () => { if (checklistMode && active!==criterion) select(criterion); });
     const input = evidence(criterion); input.hidden = true;
     const manual = document.createElement("input"); manual.type="text"; manual.className="evidence-manual"; manual.value=input.value;
     manual.setAttribute("aria-label", `Gõ bằng chứng ${criterion.dataset.criterion}`); input.after(manual);
@@ -90,8 +95,8 @@
     input.addEventListener("input", () => syncEvidence(criterion));
     criterion.querySelector("summary").addEventListener("click", event => { event.preventDefault(); select(criterion,true); });
     criterion.querySelectorAll("input[type=radio]").forEach(radio => {
-      radio.addEventListener("click",()=>{ if (active===criterion) picked(criterion); });
-      radio.addEventListener("change",()=>{ if (active===criterion) picked(criterion); });
+      radio.addEventListener("click",()=>{ if (checklistMode && active!==criterion) select(criterion); if (active===criterion) picked(criterion); });
+      radio.addEventListener("change",()=>{ if (checklistMode && active!==criterion) select(criterion); if (active===criterion) picked(criterion); });
     });
     criterion.querySelector(".criterion-help").addEventListener("click", () => { select(criterion); rubric(true); });
     criterion.querySelectorAll(".snippet").forEach(button => button.addEventListener("click", () => {

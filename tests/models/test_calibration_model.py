@@ -63,6 +63,7 @@ def test_calibration_schema(app):
         "correctionOfId",
         "submittedAt",
         "createdAt",
+        "checklist",
     }
     required = {
         "id",
@@ -76,6 +77,9 @@ def test_calibration_schema(app):
         if not column["nullable"]
     } == required
     assert columns["createdAt"]["default"] == "now()"
+    assert columns["checklist"]["nullable"] is True
+    assert str(columns["checklist"]["type"]) == "JSONB"
+    assert columns["checklist"]["default"] is None
     assert columns["submittedAt"]["type"].timezone is True
     assert columns["createdAt"]["type"].timezone is True
 

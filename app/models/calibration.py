@@ -9,6 +9,7 @@ from sqlalchemy import (
     Text,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.extensions import db
@@ -43,6 +44,7 @@ class CalibrationRecord(db.Model):
     freeNotes: Mapped[str | None] = mapped_column(Text)
     questionsAsked: Mapped[str | None] = mapped_column(Text)
     uncoveredNotes: Mapped[str | None] = mapped_column(Text)
+    checklist: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     correctionOfId: Mapped[str | None] = mapped_column(
         Text,
         ForeignKey("calibration_record.id", ondelete="RESTRICT"),
