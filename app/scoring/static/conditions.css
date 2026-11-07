@@ -17,3 +17,5 @@
 @media(max-width:1023px){[data-conditions=true] .scoring-layout{grid-template-columns:1fr}}
 
 [data-conditions=true] .condition-level>.level-key{width:auto;height:auto;display:block;place-items:normal;background:none;border-radius:0;font-family:inherit;white-space:nowrap}[data-conditions=true] .level-key small{white-space:normal}
+
+[data-conditions=true] .save-buttons button:disabled{opacity:.45;cursor:not-allowed}#conditions-save-status{font-size:12px;color:#5d6b65}

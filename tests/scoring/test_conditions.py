@@ -117,6 +117,7 @@ def test_current_http_save_recalculates_union_and_exports(web):
     assert 'id="compact-data"' not in page and 'data-suggestion' not in page
     assert 'name="B1_level" value="1"' not in page
     assert 'dfn tabindex="0"' in page
+    assert 'name="action" value="save" disabled' in page
     a=answers()
     a['B3'].update(conditions=['B3-M3','B3-M4'],evidence={'B3-M3':[1],'B3-M4':[2]},level='4')
     response=web.client.post(score_path(web),data={**form(a,B1_level='1',B3_level='4'),'csrf_token':token(web.client),'action':'save'})
