@@ -99,7 +99,7 @@ def rows():
         return (
             connection.execute(
                 text(
-                    "SELECT row_to_json(c)::text FROM calibration_record c ORDER BY id"
+                    "SELECT (to_jsonb(c) - 'checklist')::text FROM calibration_record c ORDER BY id"
                 )
             )
             .scalars()
@@ -118,6 +118,8 @@ def test_old_combinations_preserved_new_d4_only_and_downgrade_refuses(
     upgrade()
     check()
     assert rows() == before
+    with db.engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM calibration_record WHERE checklist IS NOT NULL")) == 0
     output = capsys.readouterr().out
     assert "CALD_CONSTRAINT_ROWS before=11" in output
     assert "CALD_CONSTRAINT_ROWS after=11 unchanged=True" in output

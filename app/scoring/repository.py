@@ -13,6 +13,10 @@ from app.models.warehouse import Problem, Submission
 
 
 class ScoringRepository:
+    def verified_symbols(self, problem_id):
+        from app.models.problem_symbols import ProblemSymbolLookup
+        return self.session.scalar(select(ProblemSymbolLookup).where(ProblemSymbolLookup.problem_id == problem_id, ProblemSymbolLookup.verified.is_(True)))
+
     def __init__(self, session: Session) -> None:
         self.session = session
 

@@ -1,4 +1,11 @@
 """HTTP test helpers shared by the scoring test modules."""
+import json
+
+
+def checklist_answers():
+    return {"B1": {"code_lines": 0, "repeat_count": 0, "repeat_lines": "", "mergeable": False, "merge_reason": "", "mixed": False, "units": 1, "reused": False, "inconsistent": False, "blank_changes": False},
+            "B2": {"names_reviewed": True, "statement_reviewed": True, "hard_expression": False, "expression_lines": "", "names": []},
+            "B3": {"dead_sites": 0, "consistent": False, "comments_appropriate": False, "items": {f"M{i}": {"present": False, "lines": ""} for i in range(1, 12)}}}
 
 def token(client):
     with client.session_transaction() as state:
@@ -25,6 +32,10 @@ def score_form(**changes):
         "B3_level": "3",
         "freeNotes": "Initial private notes",
         "raterExperience": "5 years",
+        "checklist": json.dumps(checklist_answers()),
+        "B1_override_reason": "Fixture: người chấm chọn mức này sau khi rà code",
+        "B2_override_reason": "Fixture: người chấm chọn mức này sau khi rà code",
+        "B3_override_reason": "Fixture: người chấm chọn mức này sau khi rà code",
         **changes,
     }
 

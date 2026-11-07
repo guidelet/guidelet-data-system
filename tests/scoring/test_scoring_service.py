@@ -28,7 +28,9 @@ SEEDS = Path(__file__).resolve().parents[2] / "seeds"
 
 
 def form(**changes):
+    from scoring_helpers import score_form
     return {
+        **score_form(),
         "B1_level": "2",
         "B2_level": "3",
         "B3_level": "4",

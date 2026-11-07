@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from collections.abc import Iterable
 
 from sqlalchemy.orm import Session
 
+from app.models.types import EvalSetRole
 from app.scoring.repository import ScoringRepository
 from app.scoring.service import (
     LOCAL_TIMEZONE,
@@ -40,6 +42,13 @@ CSV_COLUMNS = (
     "uncoveredNotes",
     "correctionOf",
     "scoredAt",
+    "source",
+    "B1_suggested",
+    "B2_suggested",
+    "B3_suggested",
+    "override_reason",
+    "checklist",
+    "round",
 )
 
 
@@ -90,6 +99,7 @@ def export_scores_csv(session: Session, eval_set_id: str, rater_id: str, viewer_
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=CSV_COLUMNS)
     writer.writeheader()
+    eval_set = ScoringRepository(session).eval_set(eval_set_id)
 
     for record, quality in own_records(session, eval_set_id, rater_id):
         submission = ScoringRepository(session).submission(quality.submissionId)
@@ -140,6 +150,12 @@ def export_scores_csv(session: Session, eval_set_id: str, rater_id: str, viewer_
             f"{name}_evidence": compact_evidence(lines)
             for name, lines in evidence.items()
         })
+        checklist = record.checklist
+        round_number = member.round if eval_set.role in (EvalSetRole.CALC, EvalSetRole.CALD) else eval_set.manifest.get("practiceRound", {}).get(submission.id) if eval_set.role == EvalSetRole.CAL0 else None
+        row.update({"source": submission.source.value, "round": round_number or "",
+                    "checklist": json.dumps(checklist, ensure_ascii=False, sort_keys=True) if checklist else "",
+                    "override_reason": json.dumps({key: val["override_reason"] for key, val in checklist["criteria"].items()}, ensure_ascii=False) if checklist else ""})
+        row.update({f"{key}_suggested": checklist["criteria"][key]["suggested"] if checklist else "" for key in ("B1", "B2", "B3")})
         writer.writerow(row)
 
     return output.getvalue().encode("utf-8-sig")

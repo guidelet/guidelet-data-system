@@ -153,4 +153,13 @@ def render_markdown(report: dict) -> str:
                     matrix_table(result["matrix"], ["1", "2", "3", "4"]),
                 ]
             )
+    if "source_descriptives" in report:
+        sections.append("## Mô tả theo nguồn dữ liệu")
+        for group in report["source_descriptives"]:
+            sections.append("### " + group["source"])
+            sections.append(md_table(["Tiêu chí", "n", "% trùng", "Kappa tuyến tính", "Lý do"], [[key, r["n"], r["exact_pct"], r["linear_kappa"], r["kappa_reason"] or ""] for key, r in group["criteria"].items()]))
+    if "question_agreement" in report:
+        sections.append("## Đồng thuận từng câu hỏi checklist")
+        sections.append("So câu trả lời có cấu trúc, không so văn bản lý do và dòng bằng chứng; chỉ tính cặp có đủ hai câu trả lời.")
+        sections.append(md_table(["Câu hỏi", "n", "Cặp thiếu", "Trùng", "% trùng"], [[r["question"], r["n"], r["missing_pairs"], r["same"], r["agreement_pct"]] for r in report["question_agreement"]]))
     return "\n\n".join(sections) + "\n"

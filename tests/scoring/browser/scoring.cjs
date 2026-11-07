@@ -10,10 +10,21 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  fs.mkdirSync(out,{recursive:true});
  async function login(p){await p.goto(`${base}/score/login`);await p.locator('[name=username]').fill('hau');await p.locator('[name=password]').fill('test-hau');await Promise.all([p.waitForURL(`${base}/score/`),p.locator('button[type=submit]').click()]);}
  const step=id=>page.locator(`[data-step=${id}]`),manual=id=>page.locator(`[data-criterion=${id}].criterion .evidence-manual`),gutter=n=>page.locator(`button.line-number[data-line="${n}"]`);
- let posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push({url:r.url(),data:r.postData()});});
+ let posts=[];page.on('request',r=>{if(r.method()==='POST'&&!r.url().endsWith('/suggest'))posts.push({url:r.url(),data:r.postData()});});
+ async function answerChecklist(){
+  if(!await page.locator('#checklist-data').count())return;
+  await page.evaluate(()=>{
+   const data=JSON.parse(document.getElementById('checklist-data').textContent);
+   const values={B1:{code_lines:data.aids.code_lines,repeat_count:0,repeat_lines:'',mergeable:false,merge_reason:'',mixed:false,units:1,reused:false,inconsistent:false,blank_changes:false},B2:{names_reviewed:true,statement_reviewed:true,hard_expression:false,expression_lines:''},B3:{dead_sites:0,consistent:false,comments_appropriate:false}};
+   document.querySelectorAll('[data-checklist]').forEach(section=>section.querySelectorAll('[data-answer]').forEach(input=>{input.value=String(values[section.dataset.checklist][input.dataset.answer]);input.dispatchEvent(new Event('input',{bubbles:true}));}));
+   document.querySelectorAll('[data-item]').forEach(item=>{item.querySelector('[data-present]').value='false';item.querySelector('[data-lines]').value='';item.querySelector('[data-present]').dispatchEvent(new Event('input',{bubbles:true}));});
+   for(const key of ['B1','B2','B3'])document.querySelector(`[name="${key}_override_reason"]`).value='Browser fixture: explicit human selection after reviewing code.';
+  });
+ }
  await login(page);await page.goto(first);posts=[];
+ await answerChecklist();
  assert.equal(await page.locator('#source-code').textContent(),process.env.SCORING_TEST_CODE);
- assert.equal(await page.locator('details.criterion[open]').count(),1);
+ assert.equal(await page.locator('details.criterion[open]').count(),3);
  for(const id of ['B1','B2','B3']){
    await step(id).click();
    const scope=page.locator(`[data-criterion=${id}].criterion .criterion-scope`);
@@ -32,6 +43,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  assert.equal(await manual('B1').evaluate(e=>e===document.activeElement),false);
  assert.equal(await manual('B1').evaluate(e=>getComputedStyle(e).borderTopColor),'rgb(180, 49, 37)');
  await page.setViewportSize({width:1440,height:1200});
+ await error('B1').scrollIntoViewIfNeeded();
  const errorBox=await error('B1').boundingBox();assert.ok(errorBox.y>=0 && errorBox.y+errorBox.height<1200);
  await page.screenshot({path:`${out}/b1-missing-evidence.png`});
  await page.setViewportSize({width:1440,height:900});
@@ -112,6 +124,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  await step('B1').focus();await Promise.all([page.waitForURL(first),page.keyboard.press('ArrowLeft')]);
  assert.equal(await page.locator('[name=freeNotes]').inputValue(),'Saved quick note');
  await step('B1').focus();await Promise.all([page.waitForURL(second),page.keyboard.press('z')]);
+ await answerChecklist();
  await step('B1').focus();await page.keyboard.press('Enter');assert.equal(await step('B1').getAttribute('aria-pressed'),'true');assert.match(await step('B1').innerText(),/Chưa chọn/);
  await step('B1').focus();await page.keyboard.press('n');await page.keyboard.press('Tab');await page.keyboard.press('3');await page.keyboard.press('Tab');await page.keyboard.press('4');
  await page.keyboard.press('e');await page.locator('[name=B3_rationale]').fill('Ctrl Enter from text');

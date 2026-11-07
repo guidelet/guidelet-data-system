@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import random
 import re
 from collections.abc import Mapping
@@ -18,6 +19,7 @@ from app.models.calibration import (
 from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.types import EvalSetRole, NaReason, ScorerType
+from app.scoring.checklist import build_checklist
 from app.scoring.indentation import analyze_indentation
 from app.scoring.repository import ScoringRepository
 from app.scoring.rubric import CURRENT_RUBRIC as RUBRIC
@@ -286,6 +288,15 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
             session, eval_set_id, rater_id
         ).get(submission_id)
         rubric_version = rubric_context(current).record_config_id
+        checklist = None
+        if rubric_version == "v1.3":
+            try:
+                checklist = build_checklist(form, len(code_lines(submission.code)))
+                answers = checklist["answers"]
+                for value in (answers["B1"]["repeat_lines"], answers["B2"]["expression_lines"], *[item["lines"] for item in answers["B3"]["items"].values()]):
+                    parse_evidence(value, len(code_lines(submission.code)))
+            except ValueError as exc:
+                raise ScoringRejected(str(exc)) from exc
         config, weights = ScoringRepository(session).rubric(rubric_version)
         if (
             config is None
@@ -334,6 +345,7 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
             session.add(record)
 
         quality.weightedTotal = total
+        record.checklist = checklist
         quality.comparable = False
         quality.scoredAt = now
         for name, value in notes.items():
@@ -401,6 +413,9 @@ def saved_form(session: Session, current: tuple[CalibrationRecord, QualityScore]
         "uncoveredNotes": record.uncoveredNotes or "",
         "raterExperience": record.raterExperience or "",
     }
+    if record.checklist is not None:
+        result["checklist"] = json.dumps(record.checklist, ensure_ascii=False)
+        result.update({f"{key}_override_reason": item["override_reason"] for key, item in record.checklist["criteria"].items()})
     for criterion in ScoringRepository(session).criteria(quality.id):
         if criterion.criterionId == "B4":
             continue
