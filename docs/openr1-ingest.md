@@ -89,7 +89,7 @@ tmux new -s openr1-review
 set -euo pipefail
 mkdir -p /srv/guidelet/review
 cd /srv/guidelet/review
-git clone --branch openr1-ingest --single-branch https://github.com/hauuto/guidelet-data-system.git openr1-ingest
+git clone --branch openr1-ingest --single-branch https://github.com/guidelet/guidelet-data-system.git openr1-ingest
 cd openr1-ingest
 review_sha=$(git rev-parse HEAD)
 review_image="guidelet-openr1-review:${review_sha}"

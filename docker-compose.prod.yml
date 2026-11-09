@@ -8,7 +8,7 @@ services:
 
   app:
     <<: *prod-env
-    image: ghcr.io/hauuto/guidelet-data-system:${IMAGE_TAG:?Thiếu IMAGE_TAG}
+    image: ghcr.io/guidelet/guidelet-data-system:${IMAGE_TAG:?Thiếu IMAGE_TAG}
     restart: unless-stopped
     environment:
       STAGING_DIR: /data/staging
