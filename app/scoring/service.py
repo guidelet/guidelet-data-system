@@ -25,7 +25,7 @@ from app.scoring.conditions import prepare_score as prepare_conditions
 from app.scoring.conditions import uses_conditions
 from app.scoring.indentation import analyze_indentation
 from app.scoring.repository import ScoringRepository
-from app.scoring.rubric import CURRENT_RUBRIC as RUBRIC
+from app.scoring.rubric import LATEST_RUBRIC as RUBRIC
 from app.scoring.rubric import load_rubric, rubric_view
 from app.scoring.schemas import (
     IndentationHints,
@@ -288,11 +288,11 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
         ).get(submission_id)
         rubric_version = rubric_context(current).record_config_id
         checklist = None
-        conditions_mode = rubric_version == "v1.3" and uses_conditions(current)
+        conditions_mode = rubric_version == "v1.4" or rubric_version == "v1.3" and uses_conditions(current)
         compact_mode = rubric_version == "v1.3" and not conditions_mode and uses_compact(current)
         if conditions_mode:
             try:
-                prepared = prepare_conditions(form, submission.code, parse_evidence)
+                prepared = prepare_conditions(form, submission.code, parse_evidence, version=rubric_version)
                 form, checklist = prepared.form, prepared.checklist
             except ValueError as exc:
                 raise ScoringRejected(str(exc)) from exc
@@ -519,7 +519,7 @@ def rubric_for_record(current):
 def reference_rubric(version):
     try:
         result = rubric_view(version)
-        if version == "v1.3":
+        if version in ("v1.3", "v1.4"):
             result["structured"] = load_rubric(version)
         return result
     except ValueError as error:

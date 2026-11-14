@@ -7,8 +7,10 @@ from app.scoring.checklist import SUPPORT
 from app.scoring.code_aids import analyze_code
 from app.scoring.compact import CONFIG
 from app.scoring.conditions_view import advisory_names, advisory_numbers
+from app.scoring.indentation import indentation_summary
 from app.scoring.repository import ScoringRepository
-from app.scoring.rubric import CURRENT_RUBRIC
+from app.scoring.rubric import load_rubric
+from app.scoring.template_regions import mask_lines, normalize_mask, template_candidates
 
 
 @dataclass(frozen=True)
@@ -23,12 +25,13 @@ class ChecklistView:
 
 
 def checklist_view(session, submission, problem, version, values, compact=False):
-    if version != "v1.3":
+    if version not in ("v1.3", "v1.4"):
         return None
     try:
         saved = json.loads(values.get("checklist", "{}"))
         answers = saved.get("answers", saved) if isinstance(saved, dict) else {}
     except (ValueError, TypeError):
+        saved = {}
         answers = {}
     reference = ScoringRepository(session).verified_symbols(problem.id) if problem.sourcePlatform == SourcePlatform.CODENET else None
     notation = None if reference is None else {"symbols": reference.symbols, "source_reference": reference.source_reference, "verified_by": reference.verified_by, "verified_at": reference.verified_at}
@@ -46,7 +49,17 @@ def checklist_view(session, submission, problem, version, values, compact=False)
                     row["evidence_overrides"] = json.loads(values[f"{key}_evidence_overrides"])
             except (ValueError, TypeError):
                 pass
-    aids = analyze_code(submission.code, submission.originalLanguage)
+    try:
+        mask = normalize_mask(saved.get('template_mask') if isinstance(saved, dict) else None, len(submission.code.splitlines())) if version == 'v1.4' else None
+    except ValueError:
+        # Invalid POSTs still render the rejection page, never a server error.
+        mask = normalize_mask(None, len(submission.code.splitlines()))
+    confirmed = mask_lines(mask) if mask is not None else None
+    aids = analyze_code(submission.code, submission.originalLanguage, confirmed)
     aids["short_names"] = advisory_names(submission.code, aids["language"], aids["declarations"], notation)
-    aids["numbers"] = advisory_numbers(submission.code, aids["language"])
-    return ChecklistView(CURRENT_RUBRIC, support, aids, answers, notation, compact, criteria)
+    aids["numbers"] = advisory_numbers(submission.code, aids["language"], confirmed)
+    if mask is not None:
+        aids['template_mask'] = mask
+        aids['template_candidates'] = template_candidates(submission.code, submission.originalLanguage)
+        aids['indentation'] = indentation_summary(submission.code, submission.originalLanguage, confirmed)
+    return ChecklistView(load_rubric(version), support, aids, answers, notation, compact, criteria)

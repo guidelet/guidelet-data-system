@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.common.uow import UnitOfWork
-from app.scoring.rubric import CURRENT_RUBRIC
+from app.scoring.rubric import load_rubric
 from app.scoring.rubric_repository import RubricRepository, audit_summary
 from app.scoring.symbols import read_lookup
 
@@ -14,6 +14,7 @@ from app.scoring.symbols import read_lookup
 @dataclass(frozen=True)
 class RubricSeedOptions:
     directory: Path
+    version: str = "v1.3"
 
 
 def csv_rows(path):
@@ -27,16 +28,17 @@ def audit_rubric(session):
 
 
 def seed_rubric(session, options):
-    version = CURRENT_RUBRIC["rubricConfigId"]
+    version = options.version
+    rubric = load_rubric(version)
     configs = [r for r in csv_rows(options.directory / "rubric_config.csv") if r["id"] == version]
     weights = [r for r in csv_rows(options.directory / "rubric_weight.csv") if r["rubricConfigId"] == version]
     if len(configs) != 1 or Counter(r["criterionId"] for r in weights) != Counter({k: 1 for k in ("B1", "B2", "B3", "B4")}):
-        raise ValueError("Expected one v1.3 configuration and exactly four weights")
+        raise ValueError(f"Expected one {version} configuration and exactly four weights")
     config = {**configs[0], "levelCount": int(configs[0]["levelCount"])}
     for name in ("confidenceThreshold", "gateThreshold"):
         config[name] = float(config[name]) if config[name] else None
     weights = [{**r, "weight": float(r["weight"])} for r in weights]
-    if config["levelCount"] != CURRENT_RUBRIC["parameters"]["level_count"]:
+    if config["levelCount"] != rubric["parameters"]["level_count"]:
         raise ValueError("Seed level count differs from rubric")
     references = read_lookup(options.directory / "problem_symbols_v1.3.json")
     if any(row.verified for row in references):
@@ -44,13 +46,13 @@ def seed_rubric(session, options):
     with UnitOfWork(session, mode="request"):
         repository = RubricRepository(session)
         repository.lock_seed()
-        before = repository.snapshot()
+        before = repository.snapshot(include_details=version == 'v1.4')
         repository.add_version(config, weights, references)
-        after = repository.snapshot()
+        after = repository.snapshot(include_details=version == 'v1.4')
         for table in before:
             if Counter(before[table]) - Counter(after[table]):
                 raise ValueError(f"Legacy {table} rows changed; refusing commit")
-            if table in ("calibration_record", "quality_score") and before[table] != after[table]:
+            if table in ("calibration_record", "quality_score", "criterion_score", "evidence_line") and before[table] != after[table]:
                 raise ValueError(f"Unexpected {table} change")
         old_after = {table: [row for row in after[table] if row in set(before[table])] for table in before}
         report = {"before": audit_summary(before), "after": audit_summary(after), "legacy_after": audit_summary(old_after), "legacy_unchanged": True}

@@ -40,6 +40,9 @@ def rubric_old_schema(app):
             upgrade(revision="d13600000004")
             load_seed(db.session, SEEDS)
             with db.engine.begin() as c:
+                # Reconstruct the pre-v1.3 database even after newer seeds exist.
+                c.execute(text('DELETE FROM rubric_weight WHERE "rubricConfigId"=\'v1.4\''))
+                c.execute(text("DELETE FROM rubric_config WHERE id='v1.4'"))
                 c.execute(text('DELETE FROM rubric_weight WHERE "rubricConfigId"=\'v1.3\''))
                 c.execute(text("DELETE FROM rubric_config WHERE id='v1.3'"))
                 c.execute(text('INSERT INTO eval_set(id,role,"randomSeed","scriptGitSha",manifest) VALUES (\'legacy\',\'GOLD\',1,\'test\',\'{}\')'))

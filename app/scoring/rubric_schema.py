@@ -89,15 +89,15 @@ class Parameters(DataModel):
     b2_level2_min_uninformative_names: int = Field(ge=1)
     dead_code_level2_max_sites: int = Field(ge=1)
     level_count: int = Field(ge=1)
-    template_excluded_from: list[Literal["B1_code_lines", "B3_dead_code"]]
+    template_excluded_from: list[Literal["B1_code_lines", "B3_dead_code", "B1", "B2", "B3"]]
     misleading_name_level: int = Field(ge=1)
     hard_expression_criterion: Literal["B2"]
     hard_expression_level: int = Field(ge=1)
 
 
 class RubricV13(DataModel):
-    version: Literal["v1.3"]
-    rubricConfigId: Literal["v1.3"]
+    version: Literal["v1.3", "v1.4"]
+    rubricConfigId: Literal["v1.3", "v1.4"]
     source_path: str
     source_sha256: str
     introduction: list[str]
@@ -124,6 +124,9 @@ class RubricV13(DataModel):
             raise ValueError("B4 remains NO_TEST_DATA")
         if [item.id for item in self.criteria["B3"].items] != [f"M{i}" for i in range(1, 12)]:
             raise ValueError("B3 requires M1–M11 in order")
-        if {d.id for d in self.decisions} != {"D1", "D2", "D3", "D5", "D6", "D7", "D8"}:
+        if self.version != self.rubricConfigId:
+            raise ValueError("Rubric version must match config id")
+        expected_decisions = {"D1", "D2", "D3", "D5", "D6", "D7", "D8"} | ({"D9", "D10"} if self.version == "v1.4" else set())
+        if {d.id for d in self.decisions} != expected_decisions:
             raise ValueError("Use exactly the decisions present in Appendix A (no D4)")
         return self

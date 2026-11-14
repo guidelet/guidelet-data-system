@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import secrets
 from hmac import compare_digest
 
@@ -57,6 +58,7 @@ from app.scoring.service import (
     submission_summaries,
 )
 from app.scoring.set_policy import is_archived, round_label
+from app.scoring.template_regions import normalize_mask
 
 scoring = Blueprint("scoring", __name__, url_prefix="/score", template_folder="templates")
 scoring.add_app_template_filter(rubric_markdown, "rubric_md")
@@ -247,7 +249,7 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         values["raterExperience"] = previous_experience(db.session, rater)
     error = None
     status = 200
-    conditions_mode = rubric_context(current).record_config_id == "v1.3" and uses_conditions(current)
+    conditions_mode = rubric_context(current).record_config_id == "v1.4" or rubric_context(current).record_config_id == "v1.3" and uses_conditions(current)
     compact_mode = rubric_context(current).record_config_id == "v1.3" and not conditions_mode and uses_compact(current)
     barem_first = not session.get("compact_seen", False)
     if compact_mode:
@@ -311,7 +313,7 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         highlight_css=FORMATTER.get_style_defs(".source-code"),
         values=values,
         checklist_view=checklist_view(db.session, submission, problem, rubric_context(current).record_config_id, values, compact_mode),
-        condition_catalog=catalog_view() if conditions_mode else None, conditions_data=condition_view(values) if conditions_mode else None,
+        condition_catalog=catalog_view(rubric_context(current).record_config_id) if conditions_mode else None, conditions_data=condition_view(values) if conditions_mode else None,
         compact_session=session.get("compact_session", ""), barem_first=barem_first,
         definitions_open=definitions_open,
         submitted=current is not None and current[0].submittedAt is not None,
@@ -347,6 +349,24 @@ def rubric_reference(version: str) -> ResponseReturnValue:
     except ScoringNotFound:
         abort(404)
     return render_template("scoring/rubric_reference.html", rubric=rubric)
+
+
+@scoring.post('/<eval_set_id>/<submission_id>/aids')
+def masked_aids(eval_set_id, submission_id):
+    """Recompute advice for the rater's unsaved mask, without writing a record."""
+    try:
+        subject = score_subject(db.session, eval_set_id, submission_id)
+        current = effective_records(db.session, eval_set_id, session['scoring_rater']).get(submission_id)
+        if rubric_context(current).record_config_id != 'v1.4':
+            abort(400)
+        code = subject.submission.code
+        mask = normalize_mask(json.loads(request.form.get('template_mask', '{}')), len(code.splitlines()))
+        view = checklist_view(db.session, subject.submission, subject.problem, 'v1.4', {'checklist': json.dumps({'template_mask': mask})})
+        return jsonify(view.aids)
+    except ScoringNotFound:
+        abort(404)
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)), 400
 
 @scoring.get("/<eval_set_id>/<submission_id>/original")
 def original_code(eval_set_id: str, submission_id: str) -> ResponseReturnValue:

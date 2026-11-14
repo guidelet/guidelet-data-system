@@ -52,11 +52,15 @@ def test_seed_load_twice_is_unchanged(app, seed_session):
     assert len(old_weights) == 12
     assert old_configs == [tuple(row) for row in baseline["rubric_config"]]
     assert old_weights == [tuple(row) for row in baseline["rubric_weight"]]
-    assert len(before["rubric_config"]) == 4
-    assert len(before["rubric_weight"]) == 16
+    assert len(before["rubric_config"]) == 5
+    assert len(before["rubric_weight"]) == 20
     assert [tuple(row) for row in before["rubric_weight"] if row[0] == "v1.3"] == [
         ("v1.3", "B1", 1.5), ("v1.3", "B2", 1.0),
         ("v1.3", "B3", 0.5), ("v1.3", "B4", 1.0),
+    ]
+    assert [tuple(row) for row in before['rubric_weight'] if row[0] == 'v1.4'] == [
+        ('v1.4', 'B1', 1.5), ('v1.4', 'B2', 1.0),
+        ('v1.4', 'B3', 0.5), ('v1.4', 'B4', 1.0),
     ]
 
 

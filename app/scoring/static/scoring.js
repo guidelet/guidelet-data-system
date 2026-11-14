@@ -5,6 +5,7 @@
   const readOnly = page.dataset.readOnly === "true";
   const checklistMode = Boolean(document.getElementById("checklist-data"));
   const conditionsMode = page.dataset.conditions === "true";
+  const templateMode = Boolean(document.getElementById('template-data'));
   const compactMode = page.dataset.compact === "true";
   document.documentElement.classList.add("js");
   const form = document.getElementById("score-form");
@@ -25,11 +26,11 @@
     if (compactMode || conditionsMode) criteria.forEach(item=>{item.hidden=item!==active;});
     if (checklistMode && focus) active.scrollIntoView({block:"start"});
     document.querySelectorAll("[data-step]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.step === active.dataset.criterion)));
-    if (compactMode || conditionsMode) document.querySelectorAll("[data-step]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.step===active.dataset.criterion)));
+    if (compactMode || conditionsMode) document.querySelectorAll("[data-step]").forEach(button=>{button.setAttribute("aria-selected",String(button.dataset.step===active.dataset.criterion));button.tabIndex=button.dataset.step===active.dataset.criterion?0:-1;});
     drawer.querySelectorAll(".drawer-criterion").forEach(item => { item.hidden = item.dataset.criterion !== active.dataset.criterion; });
     if (focus) active.querySelector("summary").focus();
   }
-  const move = step => select(criteria[(criteria.indexOf(active) + step + criteria.length) % criteria.length], true);
+
   form.addEventListener("scoring-select",event=>{const item=criteria.find(c=>c.dataset.criterion===event.detail);if(item)select(item,true);});
   if (checklistMode) criteria.forEach(item => item.querySelector(":scope > summary").addEventListener("click", event => event.preventDefault()));
   function parseEvidence(text) {
@@ -117,7 +118,7 @@
   });
   document.querySelectorAll("[data-step]").forEach(button => {
     const criterion=criteria.find(item => item.dataset.criterion===button.dataset.step);
-    button.addEventListener("click",()=>select(criterion,true));
+    button.addEventListener("click",()=>{select(criterion,!(compactMode||conditionsMode));if(compactMode||conditionsMode)button.focus();});
     button.addEventListener("focus",()=>select(criterion));
   });
   // Clone syntax-token ancestors per line; never reconstruct source via innerHTML.
@@ -143,11 +144,15 @@
           column+=part.length; return part===" " ? "·" : part;
         });
       }
-      fragment.append(line); if (index<lines.length-1) fragment.append(document.createTextNode("\n"));
+      if (templateMode) {
+        if (index<lines.length-1) {const br=document.createElement('span');br.className='source-newline';br.textContent='\n';line.append(br);}
+        line.classList.add('template-code-line');fragment.append(line);
+      } else {fragment.append(line);if(index<lines.length-1)fragment.append(document.createTextNode('\n'));}
     });
-    source.replaceChildren(fragment); highlight();
+    source.replaceChildren(fragment); highlight(); form.dispatchEvent(new Event("template-render"));
   }
   renderCode();
+  form.addEventListener("source-render",()=>form.dispatchEvent(new Event("template-render")));
   document.querySelectorAll("button.line-number").forEach(button => {
     button.disabled=Number(button.dataset.line)>lineCount;
     button.addEventListener("pointerdown",event => { if (event.shiftKey) event.preventDefault(); });
@@ -202,7 +207,13 @@
     if (readOnly && (command && ["s","enter"].includes(key) || ["1","2","3","4","n","backspace","enter","e"].includes(key))) { event.preventDefault(); return; }
     if (command && !event.altKey && ["s","enter"].includes(key)) { event.preventDefault(); submit(key==="s" ? "save" : "next"); return; }
     if (command || event.altKey) return;
-    if ((compactMode || conditionsMode) && key==="tab") {event.preventDefault();move(event.shiftKey ? -1 : 1);return;}
+    if (key==="tab") return;
+    if (["arrowleft","arrowright"].includes(key) && event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
+    if (["arrowleft","arrowright","home","end"].includes(key) && event.target.closest('[role=tablist].criterion-steps')) {
+      event.preventDefault();
+      const buttons=[...document.querySelectorAll('.criterion-steps [data-step]')],index=buttons.indexOf(event.target.closest('[data-step]'));
+      buttons[key==="home"?0:key==="end"?buttons.length-1:(index+(key==="arrowright"?1:-1)+buttons.length)%buttons.length].focus();return;
+    }
     if (compactMode && key==="enter" && event.target.closest(".confirm-group,.confirm-names,summary")) return;
     if (conditionsMode && (["1","2","3","4","n","backspace","e"].includes(key) || key==="enter" && event.target.closest("button,input,summary,label,dfn"))) return;
     if (key==="escape") { if (drawer.open) { rubric(false); active.querySelector("summary").focus(); } else active.querySelectorAll(".snippet-picker[open]").forEach(item => { item.open=false; }); return; }
@@ -213,7 +224,7 @@
     if (/^[1-4]$/.test(key) || (key==="n" && active.dataset.criterion==="B1")) {
       event.preventDefault(); const radio=active.querySelector(`input[value="${key==="n" ? "NOT_APPLICABLE_BY_RUBRIC" : key}"]`);const was=radio.checked; radio.checked=true;if(compactMode&&!was)radio.dispatchEvent(new Event("change",{bubbles:true})); picked(active);
     } else if (key==="backspace") { event.preventDefault(); active.querySelectorAll("input[type=radio]").forEach(input => { input.checked=false; });if(compactMode)form.dispatchEvent(new CustomEvent("compact-manual-clear",{detail:active.dataset.criterion})); validate(active); changed(); }
-    else if (key==="tab") { event.preventDefault(); move(event.shiftKey ? -1 : 1); }
+
     else if (key==="e") { event.preventDefault(); const reason=active.querySelector("[name$='_rationale']") || active.querySelector("[name$='_override_reason']");if(reason&&!reason.closest('[hidden]'))reason.focus(); }
     else if (key==="enter") { event.preventDefault(); submit("next"); }
     else if (key==="d") { event.preventDefault(); tab(!showProblem); }

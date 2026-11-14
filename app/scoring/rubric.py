@@ -15,8 +15,15 @@ CURRENT_RUBRIC = RubricV13.model_validate_json(
 ).model_dump()
 
 
+LATEST_RUBRIC = RubricV13.model_validate_json(
+    Path(__file__).with_name("scoring_rubric_v1.4.json").read_text(encoding="utf-8")
+).model_dump()
+
+
 def load_rubric(version):
     """No fallback: a historical id must never silently receive current content."""
+    if version == "v1.4":
+        return LATEST_RUBRIC
     if version == "v1.3":
         return CURRENT_RUBRIC
     filenames = {"v1.1": "scoring_rubric_v1.1.json", "v1.2": "scoring_rubric.json"}
@@ -28,7 +35,7 @@ def load_rubric(version):
 def rubric_view(version):
     """Adapt v1.3 data to existing radio controls; checklist UI belongs to PR 4."""
     data = load_rubric(version)
-    if version != "v1.3":
+    if version not in ("v1.3", "v1.4"):
         return data
     criteria = {}
     for key in ("B1", "B2", "B3"):

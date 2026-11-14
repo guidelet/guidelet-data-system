@@ -23,6 +23,70 @@ MESSAGES = {
 }
 
 
+def indentation_summary(code, language, confirmed=()):
+    """Analyze original source for context, then filter masked findings only."""
+    import ast
+
+    name = str(getattr(language, 'value', language)).upper()
+    findings = analyze_indentation(code, language)
+    lines = code.splitlines()
+    excluded = set(confirmed)
+    result = {'known': name in ALIASES and not any(f.line == 0 for f in findings),
+              'unindented': 0, 'total': 0, 'depth': [], 'style': []}
+    depth_lines = {f.line for f in findings if f.kind == 'DEPTH'}
+    for finding in findings:
+        if finding.line <= 0 or finding.line in excluded:
+            continue
+        if finding.kind in ('UNIT', 'MIXED') and finding.line in depth_lines:
+            continue
+        row = {'line': finding.line, 'message': finding.message,
+               'context': [{'line': n, 'text': lines[n-1]} for n in range(max(1, finding.line-2), min(len(lines), finding.line+2)+1)]}
+        result['depth' if finding.kind == 'DEPTH' else 'style'].append(row)
+    if not result['known']:
+        return result
+    clean, errors, _ = _masked(code, get_lexer_by_name(ALIASES[name]))
+    blocks = []
+    if name == 'PYTHON':
+        try:
+            tree = ast.parse(code)
+        except SyntaxError:
+            result['known'] = False
+            return result
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.If, ast.For, ast.While, ast.With, ast.Try)) and node.body:
+                blocks.append((node.lineno, node.body[0].lineno))
+    else:
+        stack = []
+        for n, line in enumerate(clean, 1):
+            text = line.strip()
+            if not text:
+                continue
+            if stack and stack[-1][1] is None and not text.startswith('}'):
+                stack[-1][1] = n
+            for char in line:
+                if char == '{':
+                    stack.append([n, None, bool(re.search(r'\b(?:if|else|for|while|do|switch|try|catch)\b', line))])
+                elif char == '}' and stack:
+                    opening, child, control = stack.pop()
+                    if control and child:
+                        blocks.append((opening, child))
+        if errors or stack:
+            result['known'] = False
+            return result
+        # Brace-less control bodies cannot be counted reliably here.
+        if any(re.match(r'\s*(?:if|for|while)\b', line) and '{' not in line and not line.rstrip().endswith(';') for line in clean):
+            result['known'] = False
+            return result
+    for opening, child in blocks:
+        if opening in excluded or child in excluded:
+            continue
+        result['total'] += 1
+        def width(n):
+            return len(lines[n-1].expandtabs(4)) - len(lines[n-1].lstrip(' \t'))
+        result['unindented'] += width(child) <= width(opening)
+    return result
+
+
 def _masked(code, lexer):
     masked = []
     error_lines = set()
