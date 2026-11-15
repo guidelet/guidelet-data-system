@@ -58,6 +58,7 @@ from app.scoring.service import (
     submission_summaries,
 )
 from app.scoring.set_policy import is_archived, round_label
+from app.scoring.template_explanations import explain_template
 from app.scoring.template_regions import normalize_mask
 
 scoring = Blueprint("scoring", __name__, url_prefix="/score", template_folder="templates")
@@ -298,7 +299,7 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
             ))
 
     return render_template(
-        "scoring/score_conditions.html" if conditions_mode else "scoring/score_compact.html" if compact_mode else "scoring/score.html",
+        "scoring/score_workbench.html" if rubric_context(current).record_config_id == 'v1.4' else "scoring/score_conditions.html" if conditions_mode else "scoring/score_compact.html" if compact_mode else "scoring/score.html",
         eval_set=eval_set,
         submission=submission,
         problem=problem,
@@ -363,6 +364,21 @@ def masked_aids(eval_set_id, submission_id):
         mask = normalize_mask(json.loads(request.form.get('template_mask', '{}')), len(code.splitlines()))
         view = checklist_view(db.session, subject.submission, subject.problem, 'v1.4', {'checklist': json.dumps({'template_mask': mask})})
         return jsonify(view.aids)
+    except ScoringNotFound:
+        abort(404)
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)), 400
+
+
+@scoring.get('/<eval_set_id>/<submission_id>/template-explanation')
+def template_explanation(eval_set_id, submission_id):
+    try:
+        subject = score_subject(db.session, eval_set_id, submission_id)
+        current = effective_records(db.session, eval_set_id, session['scoring_rater']).get(submission_id)
+        if rubric_context(current).record_config_id != 'v1.4':
+            abort(400)
+        return jsonify(explain_template(subject.submission.code, subject.submission.originalLanguage,
+                                        int(request.args.get('start', '')), int(request.args.get('end', ''))))
     except ScoringNotFound:
         abort(404)
     except (ValueError, TypeError) as exc:

@@ -5,6 +5,7 @@
   const readOnly = page.dataset.readOnly === "true";
   const checklistMode = Boolean(document.getElementById("checklist-data"));
   const conditionsMode = page.dataset.conditions === "true";
+  const workbenchMode = page.dataset.workbench === "true";
   const templateMode = Boolean(document.getElementById('template-data'));
   const compactMode = page.dataset.compact === "true";
   document.documentElement.classList.add("js");
@@ -29,6 +30,7 @@
     if (compactMode || conditionsMode) document.querySelectorAll("[data-step]").forEach(button=>{button.setAttribute("aria-selected",String(button.dataset.step===active.dataset.criterion));button.tabIndex=button.dataset.step===active.dataset.criterion?0:-1;});
     drawer.querySelectorAll(".drawer-criterion").forEach(item => { item.hidden = item.dataset.criterion !== active.dataset.criterion; });
     if (focus) active.querySelector("summary").focus();
+    if (workbenchMode) form.dispatchEvent(new CustomEvent('criterion-change',{detail:active.dataset.criterion}));
   }
 
   form.addEventListener("scoring-select",event=>{const item=criteria.find(c=>c.dataset.criterion===event.detail);if(item)select(item,true);});
@@ -206,6 +208,7 @@
     const key=event.key.toLowerCase(), command=event.ctrlKey || event.metaKey;
     if (readOnly && (command && ["s","enter"].includes(key) || ["1","2","3","4","n","backspace","enter","e"].includes(key))) { event.preventDefault(); return; }
     if (command && !event.altKey && ["s","enter"].includes(key)) { event.preventDefault(); submit(key==="s" ? "save" : "next"); return; }
+    if (workbenchMode && event.altKey && ["arrowleft","arrowright"].includes(key)) {event.preventDefault();navigate(document.getElementById((key==='arrowleft'?'previous':'next')+'-link')?.href);return;}
     if (command || event.altKey) return;
     if (key==="tab") return;
     if (["arrowleft","arrowright"].includes(key) && event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
@@ -214,6 +217,7 @@
       const buttons=[...document.querySelectorAll('.criterion-steps [data-step]')],index=buttons.indexOf(event.target.closest('[data-step]'));
       buttons[key==="home"?0:key==="end"?buttons.length-1:(index+(key==="arrowright"?1:-1)+buttons.length)%buttons.length].focus();return;
     }
+    if (workbenchMode && ['arrowleft','arrowright'].includes(key)) return;
     if (compactMode && key==="enter" && event.target.closest(".confirm-group,.confirm-names,summary")) return;
     if (conditionsMode && (["1","2","3","4","n","backspace","e"].includes(key) || key==="enter" && event.target.closest("button,input,summary,label,dfn"))) return;
     if (key==="escape") { if (drawer.open) { rubric(false); active.querySelector("summary").focus(); } else active.querySelectorAll(".snippet-picker[open]").forEach(item => { item.open=false; }); return; }
@@ -230,10 +234,12 @@
     else if (key==="d") { event.preventDefault(); tab(!showProblem); }
     else if (key==="w") { event.preventDefault(); document.getElementById("whitespace-toggle").click(); }
     else if (key==="i") { event.preventDefault(); document.getElementById("indentation-toggle").click(); }
+    else if (workbenchMode && key==="g") {event.preventDefault();document.getElementById('blank-toggle').click();}
     else if (["arrowleft","arrowright","z"].includes(key)) { event.preventDefault(); navigate(document.getElementById(({arrowleft:"previous",arrowright:"next",z:"unscored"})[key]+"-link")?.href); }
   });
   select(active);
   function fitWorkspace() {
+    if (workbenchMode) return;
     const layout=document.querySelector(".scoring-layout");
     const wide=window.innerWidth>=1024;
     layout.style.height=wide ? Math.max(320,innerHeight-layout.getBoundingClientRect().top-12)+"px" : "";

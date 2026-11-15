@@ -1,0 +1,81 @@
+{
+  "base": "210daabd",
+  "results": [
+    {
+      "scenario": "15-uncheck-loss",
+      "before": false,
+      "after": true
+    },
+    {
+      "scenario": "16-indent-restored",
+      "before": false,
+      "after": true
+    },
+    {
+      "scenario": "17-kept-reversible",
+      "before": false,
+      "after": true
+    },
+    {
+      "scenario": "18-neutral-warning",
+      "before": false,
+      "after": true
+    },
+    {
+      "scenario": "19-shared-criterion-event",
+      "before": false,
+      "after": true
+    },
+    {
+      "scenario": "20-roving-gutter",
+      "before": false,
+      "after": true
+    },
+    {
+      "scenario": "21-code-arrows-stay",
+      "before": false,
+      "after": true
+    },
+    {
+      "scenario": "22-manual-cancel",
+      "before": false,
+      "after": true
+    },
+    {
+      "scenario": "explicit-pin-and-clean-fold",
+      "before": null,
+      "after": true
+    },
+    {
+      "scenario": "display-fold-and-ratio",
+      "before": null,
+      "after": true
+    },
+    {
+      "scenario": "hint-cycling-does-not-attach",
+      "before": null,
+      "after": true
+    },
+    {
+      "scenario": "human-evidence-and-all-toggle",
+      "before": null,
+      "after": true
+    },
+    {
+      "scenario": "keyboard-range-and-manual-clash",
+      "before": null,
+      "after": true
+    },
+    {
+      "scenario": "hidden-notes-and-info",
+      "before": null,
+      "after": true
+    },
+    {
+      "scenario": "sticky-gutter-and-storage-denied",
+      "before": null,
+      "after": true
+    }
+  ],
+  "browserErrors": []
+}

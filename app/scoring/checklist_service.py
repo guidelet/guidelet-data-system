@@ -1,15 +1,16 @@
 """Build advisory view data; the web layer never queries notation tables."""
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from app.models.types import SourcePlatform
 from app.scoring.checklist import SUPPORT
 from app.scoring.code_aids import analyze_code
 from app.scoring.compact import CONFIG
 from app.scoring.conditions_view import advisory_names, advisory_numbers
-from app.scoring.indentation import indentation_summary
+from app.scoring.indentation import analyze_indentation, indentation_summary
 from app.scoring.repository import ScoringRepository
 from app.scoring.rubric import load_rubric
+from app.scoring.template_explanations import explain_template
 from app.scoring.template_regions import mask_lines, normalize_mask, template_candidates
 
 
@@ -61,5 +62,8 @@ def checklist_view(session, submission, problem, version, values, compact=False)
     if mask is not None:
         aids['template_mask'] = mask
         aids['template_candidates'] = template_candidates(submission.code, submission.originalLanguage)
+        for candidate in aids['template_candidates']:
+            candidate['explanation'] = explain_template(submission.code, submission.originalLanguage, candidate['start'], candidate['end'])
         aids['indentation'] = indentation_summary(submission.code, submission.originalLanguage, confirmed)
+        aids['indentation_findings'] = [asdict(finding) for finding in analyze_indentation(submission.code, submission.originalLanguage) if finding.line not in confirmed]
     return ChecklistView(load_rubric(version), support, aids, answers, notation, compact, criteria)
