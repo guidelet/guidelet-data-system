@@ -4,12 +4,18 @@ window.ScoringWorkbenchSource = function({form,state,catalog,targets,active,ids,
   const rawLines=data.code?data.code.replace(/\r\n|\r/g,'\n').split('\n'):[];if(rawLines.at(-1)==='')rawLines.pop();
   const notice=document.getElementById('template-notice'),mode=document.getElementById('template-mode');
   const candidates=[...data.candidates],expanded=new Set(),whyOpen=new Set(candidates.slice(0,1).map(c=>c.id)),hintPositions={};
-  const rows=new Map(),flash=new Set();let aids=data.aids,marking=null,first=null,roving=1,blankFold=false,allEvidence=false,revision=0;
+  const rows=new Map(),flash=new Set();let aids=data.aids,marking=null,first=null,roving=1,blankFold=false,allEvidence=false,revision=0,renderedFolding='';
   const color={B1:'#d9604a',B2:'#c59220',B3:'#4f7fb0'};
   function element(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e;}
   function button(text,action,mutable=false){const b=element('button','',text);b.type='button';b.disabled=mutable&&readOnly;b.onclick=action;return b;}
   function message(text){notice.hidden=!text;notice.textContent=text;}
   const excluded=n=>getMask().confirmed.some(r=>r.start<=n&&n<=r.end);
+  function folding(){
+    const evidence=new Set(Object.keys(state).flatMap(k=>ids(k).flatMap(id=>lines(k,id)||[])));
+    const b3Target=active()==='B3'&&!!targets.B3;
+    const protectedBlanks=[...evidence].filter(n=>!rawLines[n-1]?.trim()).sort((a,b)=>a-b);
+    return {evidence,b3Target,enabled:blankFold&&!b3Target,key:JSON.stringify([blankFold,b3Target,protectedBlanks])};
+  }
   function sites(evidence){const executable=new Set(aids.executable_lines),groups=[];for(const n of [...new Set(evidence)].sort((a,b)=>a-b)){const last=groups.at(-1);let separate=!last;if(last)for(let i=last.at(-1)+1;i<n;i++)if(executable.has(i)){separate=true;break;}if(separate)groups.push([n]);else last.push(n);}return groups;}
   function conflict(a,b){return [...new Set(Object.keys(state).flatMap(k=>ids(k).flatMap(id=>lines(k,id)||[])))].filter(n=>a<=n&&n<=b);}
   function visibleNumbers(){return [...view.querySelectorAll('.line-number')].filter(b=>!b.closest('[hidden]'));}
@@ -73,6 +79,8 @@ window.ScoringWorkbenchSource = function({form,state,catalog,targets,active,ids,
   }
   function render(){
     const focused=document.activeElement?.closest('#code-view .line-number'),y=scroll.scrollTop,x=scroll.scrollLeft;view.replaceChildren();rows.clear();
+    const fold=folding();renderedFolding=fold.key;
+    const blankButton=document.getElementById('blank-toggle');blankButton.setAttribute('aria-pressed',String(fold.enabled));blankButton.title=blankFold&&fold.b3Target?'Tạm bỏ gộp khi B3 đang có đích gắn dòng; rời B3 sẽ khôi phục.':'Chỉ đổi hiển thị; dòng bằng chứng luôn hiện; B3 chấm trên nguồn gốc.';
     const original=[...document.querySelectorAll('#source-code .code-line')],mask=getMask(),bands=new Map();
     const add=(c,kind)=>{if(!bands.has(c.start))bands.set(c.start,[]);bands.get(c.start).push([c,kind]);};
     mask.confirmed.forEach(r=>add(r,'confirmed'));
@@ -85,8 +93,8 @@ window.ScoringWorkbenchSource = function({form,state,catalog,targets,active,ids,
       for(const [c,kind] of bands.get(n)||[])view.append(band(c,kind));
       const region=mask.confirmed.find(r=>r.start<=n&&n<=r.end);
       if(region&&!expanded.has(`${region.start}:${region.end}`))continue;
-      if(blankFold&&!rawLines[n-1].trim()&&!flash.has(n)&&!bands.has(n)){
-        const firstBlank=n;while(n<rawLines.length&&!rawLines[n].trim()&&!flash.has(n+1)&&!bands.has(n+1)&&!excluded(n+1))n++;
+      if(fold.enabled&&!rawLines[n-1].trim()&&!fold.evidence.has(n)&&!flash.has(n)&&!bands.has(n)){
+        const firstBlank=n;while(n<rawLines.length&&!rawLines[n].trim()&&!fold.evidence.has(n+1)&&!flash.has(n+1)&&!bands.has(n+1)&&!excluded(n+1))n++;
         const gap=element('div','blank-gap');gap.title=`${n-firstBlank+1} dòng trống ẩn · dòng ${firstBlank}–${n}`;gap.setAttribute('aria-label',gap.title);view.append(gap);continue;
       }
       const row=element('div','code-row');row.dataset.line=n;row.classList.toggle('confirmed-template',!!region);row.classList.toggle('suggestion-flash',flash.has(n));row.classList.toggle('template-signal',signalLines.has(n));row.classList.toggle('mark-start',marking&&first===n);
@@ -94,13 +102,19 @@ window.ScoringWorkbenchSource = function({form,state,catalog,targets,active,ids,
       if(findings.has(n))number.append(element('span','finding-marker',' !'));
       number.addEventListener('focus',()=>{roving=n;setRoving(n);document.getElementById('indentation-message').textContent=findings.get(n)?.join('; ')||'';});
       const cell=element('div','number-cell');cell.append(number,element('span','evidence-bars'));
-      const content=element('span','code-cell');if(original[n-1])content.append(original[n-1].cloneNode(true));else content.textContent=rawLines[n-1]||' ';
+      const content=element('span','code-cell');
+      if(original[n-1])content.append(original[n-1].cloneNode(true));
+      // The legacy renderer splits on LF only. A source with lone CR line
+      // endings can have fewer highlighted spans than original source lines;
+      // retain its original text rather than dropping a line in that case.
+      else content.textContent=rawLines[n-1]||' ';
       row.append(cell,content,element('span','evidence-tags'));view.append(row);rows.set(n,row);
     }
     setRoving(roving,!!focused,true);paint();scroll.scrollTop=y;scroll.scrollLeft=x;
     view.querySelectorAll('.template-band').forEach(b=>b.style.width=Math.max(250,scroll.clientWidth-2)+'px');
   }
   function paint(){
+    if(folding().key!==renderedFolding){render();return;}
     for(const [n,row] of rows){const tags=row.querySelector('.evidence-tags'),bars=row.querySelector('.evidence-bars');tags.replaceChildren();bars.replaceChildren();const present=[];
       for(const k of ['B1','B2','B3']){if(!allEvidence&&k!==active())continue;for(const id of ids(k))if(lines(k,id)?.includes(n)){const tag=element('span','',label(k,id));tag.style.color=color[k];tags.append(tag);if(!present.includes(k))present.push(k);}}
       for(const k of present){const bar=element('i');bar.style.background=color[k];bars.append(bar);}
@@ -108,6 +122,7 @@ window.ScoringWorkbenchSource = function({form,state,catalog,targets,active,ids,
     }
   }
   view.addEventListener('keydown',event=>{
+    if(event.ctrlKey||event.metaKey)return;
     const number=event.target.closest('.line-number');if(!number)return;
     if(['ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const buttons=visibleNumbers(),i=buttons.indexOf(number);const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,i+(event.key==='ArrowDown'?1:-1)));setRoving(+buttons[next].dataset.line,true);}
     else if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();choose(+number.dataset.line,event);}

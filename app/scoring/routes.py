@@ -311,7 +311,7 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
         line_numbers=range(1, submission.code.count("\n") + 2),
         rubric=rubric_for_record(current),
         rubric_info=rubric_context(current),
-        highlight_css=FORMATTER.get_style_defs(".source-code"),
+        highlight_css=FORMATTER.get_style_defs([".source-code", ".workbench-lines"] if rubric_context(current).record_config_id == 'v1.4' else ".source-code"),
         values=values,
         checklist_view=checklist_view(db.session, submission, problem, rubric_context(current).record_config_id, values, compact_mode),
         condition_catalog=catalog_view(rubric_context(current).record_config_id) if conditions_mode else None, conditions_data=condition_view(values) if conditions_mode else None,

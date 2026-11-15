@@ -1,7 +1,83 @@
 """Token-derived template explanations; never infer a mask or a score."""
+import ast
 from collections import defaultdict
 
 from app.scoring.code_aids import TYPES, declarations, language_name, tokens
+
+
+def _parse_signal_lines(lexed, language):
+    """Recognize decimal append expressions, not unrelated occurrences of * / 10.
+
+    Parse expressions reconstructed from lexer tokens; never execute source.
+    Java/C arithmetic uses the same AST shape for these limited expressions.
+    """
+    result, converted, scaled = set(), set(), {}
+
+    def zero(node):
+        return isinstance(node, ast.Constant) and node.value == '0'
+
+    def ordinal(node):
+        return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'ord' and len(node.args) == 1
+
+    def digit(node):
+        if isinstance(node, ast.Name):
+            return node.id in converted
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Sub):
+            return zero(node.right) or ordinal(node.left) and ordinal(node.right) and zero(node.right.args[0])
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id == 'Character':
+            return node.func.attr == 'getNumericValue' and len(node.args) == 1 or node.func.attr == 'digit' and len(node.args) == 2 and isinstance(node.args[1], ast.Constant) and node.args[1].value == 10
+        return False
+
+    def scale(node):
+        return isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult) and any(isinstance(part, ast.Constant) and part.value == 10 for part in (node.left, node.right))
+
+    def append(node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return scale(node.left) and digit(node.right) or scale(node.right) and digit(node.left)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Sub) and isinstance(node.left, ast.BinOp) and isinstance(node.left.op, ast.Add):
+            for base, char in ((node.left.left, node.left.right), (node.left.right, node.left.left)):
+                if scale(base) and digit(ast.BinOp(left=char, op=ast.Sub(), right=node.right)):
+                    return True
+        return False
+
+    for i, (word, line, kind) in enumerate(lexed):
+        # Named parsing APIs and actual whitespace/read loops remain signals.
+        if kind == 'id' and word in ('parseInt', 'parseLong', 'isWhitespace') and i+1 < len(lexed) and lexed[i+1][0] == '(':
+            result.add(line)
+        if word == 'while':
+            nearby = [w for w, _, k in lexed[i:i+30] if k != 'string' or w == "' '"]
+            if any(w in nearby for w in ("' '", '32')) and any(w in nearby for w in ('<', '<=', '==')) and any(w in nearby for w in ('read', 'getchar', 'readline')):
+                result.add(line)
+        if word not in ('=', '+=', '*=', 'return'):
+            continue
+        op, lhs = word, lexed[i-1][0] if i else ''
+        if word == '=' and i >= 2 and lhs in ('+', '*'):
+            op, lhs = lhs+'=', lexed[i-2][0]
+        end = i+1
+        while end < len(lexed) and lexed[end][0] not in (';', '{', '}'):
+            if language == 'PYTHON' and lexed[end][1] != line:
+                break
+            end += 1
+        try:
+            tree = ast.parse(' '.join(w for w, _, _ in lexed[i+1:end]), mode='eval').body
+        except (SyntaxError, ValueError):
+            continue
+        if append(tree):
+            result.add(line)
+        if op == '+=' and lhs in scaled and digit(tree):
+            result.update((scaled.pop(lhs), line))
+        elif op == '*=' and isinstance(tree, ast.Constant) and tree.value == 10:
+            scaled[lhs] = line
+        elif op == '=' and scale(tree) and any(isinstance(n, ast.Name) and n.id == lhs for n in (tree.left, tree.right)):
+            scaled[lhs] = line
+        elif word != 'return':
+            scaled.pop(lhs, None)
+        if op == '=':
+            if digit(tree):
+                converted.add(lhs)
+            else:
+                converted.discard(lhs)
+    return result
 
 
 def explain_template(code, language, start, end):
@@ -123,7 +199,7 @@ def explain_template(code, language, start, end):
     for word, line, kind in lexed:
         if start <= line <= end:
             per_line[line].append((word, kind))
-    signals = {'io': set(), 'read': set(), 'parse': set()}
+    signals = {'io': set(), 'read': set(), 'parse': _parse_signal_lines(lexed, language) & set(range(start, end+1))}
     for line, row in per_line.items():
         ids = {word for word, kind in row if kind == 'id'}
         values = {word for word, _ in row}
@@ -131,8 +207,6 @@ def explain_template(code, language, start, end):
             signals['io'].add(line)
         if ids & {'read', 'readline', 'readLine', 'getchar', 'getchar_unlocked'} and '(' in values:
             signals['read'].add(line)
-        if values & {"'0'", "'9'", "' '", '32'} or ids & {'parseInt', 'parseLong', 'isWhitespace'} or {'*', '10'} <= values:
-            signals['parse'].add(line)
     labels = {'io': 'Luồng/buffer', 'read': 'Đọc byte/ký tự', 'parse': 'Bỏ khoảng trắng hoặc ghép số'}
     return {'start': start, 'end': end, 'signals': [{'kind': kind, 'label': labels[kind], 'lines': sorted(rows)} for kind, rows in signals.items()],
             'calls': calls, 'external': external, 'warnings': warnings}
