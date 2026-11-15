@@ -1,0 +1,46 @@
+{% extends 'scoring/base.html' %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='scoring.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='conditions.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='workbench.css') }}">
+<div id="scoring-page" data-workbench="true" data-rubric="v1.4" data-read-only="{{ 'true' if archived else 'false' }}" data-conditions="true">
+<nav class="scoring-topbar" aria-label="Điều hướng chấm">
+  <a id="set-link" href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id, round=active_round) }}">{{ eval_set.id }}</a>
+  {% if active_round %}<b>{{ round_label }} {{ active_round }}</b>{% endif %}<b>Bài {{ navigation.position }}/{{ navigation.total }}</b>
+  <span class="workbench-chip">{{ submission.originalLanguage.value }} · {{ problem.id }} · <span title="{{ problem.title }}">{{ problem.title }}</span></span>
+  <a class="workbench-chip" href="{{ url_for('scoring.rubric_reference', version='v1.4') }}" target="_blank" rel="noopener">Barem v1.4</a>
+  {% if submitted %}<span class="workbench-chip warn">Đã nộp · lưu tạo bản sửa</span>{% endif %}{% if archived %}<span class="workbench-chip warn">Chỉ đọc</span>{% endif %}
+  <span class="workbench-navigation">{% for id,label,value in [('previous-link','← Bài trước',navigation.previous_id),('next-link','Bài sau →',navigation.next_id),('unscored-link','Chưa chấm',navigation.next_unscored_id)] %}{% if value %}<a id="{{ id }}" href="{{ url_for('scoring.score_submission',eval_set_id=eval_set.id,submission_id=value,round=active_round) }}">{{ label }}</a>{% else %}<span id="{{ id }}" aria-disabled="true">{{ label }}</span>{% endif %}{% endfor %}<button type="button" id="rubric-toggle" aria-controls="rubric-drawer" aria-expanded="false">? Trợ giúp</button></span>
+</nav>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<style>{{ highlight_css }}</style>
+<div class="scoring-layout">
+<section class="source-column panel" aria-label="Code và đề">
+  <div class="source-tools" id="template-controls"><nav class="source-tabs"><a href="#code-panel" id="code-tab">Code</a><a href="#problem-panel" id="problem-tab">Đề <kbd>D</kbd></a></nav>
+    <button type="button" id="blank-toggle" aria-pressed="false" title="Chỉ đổi hiển thị; B3 vẫn chấm trên nguồn gốc">Gộp dòng trống <kbd>G</kbd></button>
+    <button type="button" id="whitespace-toggle" aria-pressed="false">Khoảng trắng <kbd>W</kbd></button>
+    <button type="button" id="indentation-toggle" aria-pressed="true">Thụt lề ({{ hints.count }}) <kbd>I</kbd></button>
+    <button type="button" id="all-evidence-toggle" aria-pressed="false">Xem bằng chứng mọi tiêu chí</button>
+    <button type="button" id="manual-template" aria-pressed="false">Khoanh template</button>
+    <a target="_blank" rel="noopener" href="{{ url_for('scoring.original_code',eval_set_id=eval_set.id,submission_id=submission.id) }}">Gốc ↗</a>
+    <span id="condition-target" role="status">Chưa chọn đích gắn dòng</span>
+  </div>
+  <div id="template-mode" class="modebar" hidden><b>Đang khoanh template</b><span id="template-mode-message">Bấm dòng đầu, rồi dòng cuối</span><button type="button" id="template-cancel">Hủy · Esc</button></div>
+  <p id="template-notice" role="status" hidden></p>
+  <section id="code-panel"><div class="source-scroll" tabindex="-1" aria-label="Nguồn gốc; F6 chuyển sang cột chấm">
+    <pre class="line-numbers" hidden>{% for number in line_numbers %}<button type="button" class="line-number" data-line="{{ number }}" tabindex="-1">{{ number }}</button>{% endfor %}</pre>
+    <pre class="source-code" id="source-code" data-original="{{ submission.code }}" hidden>{{ highlighted }}</pre>
+    <div id="code-view" class="workbench-lines"></div>
+  </div></section>
+  <section id="problem-panel"><aside class="notation"><b>Ký hiệu đề đã xác nhận</b>{% if checklist_view.notation %}<p>{{ checklist_view.notation.symbols|join(', ') or 'Đề không đặt tên biến' }}</p><small>{{ checklist_view.notation.source_reference }} · {{ checklist_view.notation.verified_by }}</small>{% else %}<p>Chưa có bảng ký hiệu đã xác nhận; đối chiếu trực tiếp đề.</p>{% endif %}</aside><iframe sandbox="allow-scripts" src="{{ url_for('scoring.problem_statement',eval_set_id=eval_set.id,submission_id=submission.id) }}" title="Nội dung đề"></iframe></section>
+  <span id="indentation-message" role="status" class="screen-reader-status"></span>
+  <script type="application/json" id="template-data">{{ {'mask':checklist_view.aids.template_mask,'candidates':checklist_view.aids.template_candidates,'aids':checklist_view.aids,'url':url_for('scoring.masked_aids',eval_set_id=eval_set.id,submission_id=submission.id),'explanation_url':url_for('scoring.template_explanation',eval_set_id=eval_set.id,submission_id=submission.id),'code':submission.code,'language':checklist_view.aids.language}|tojson }}</script>
+</section>
+<div id="workspace-splitter" role="separator" aria-label="Độ rộng cột code" aria-orientation="vertical" aria-valuemin="35" aria-valuemax="75" aria-valuenow="58" tabindex="0"></div>
+{% include 'scoring/_workbench_controls.html' %}
+</div></div>
+<script src="{{ url_for('static', filename='scoring.js') }}" defer></script>
+<script src="{{ url_for('static', filename='workbench-source.js') }}" defer></script>
+<script src="{{ url_for('static', filename='workbench-conditions.js') }}" defer></script>
+<script src="{{ url_for('static', filename='workbench-layout.js') }}" defer></script>
+{% endblock %}
