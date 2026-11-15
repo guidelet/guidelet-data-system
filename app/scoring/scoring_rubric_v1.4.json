@@ -1,0 +1,829 @@
+{
+  "version": "v1.4",
+  "rubricConfigId": "v1.4",
+  "source_path": "docs/barem/barem_v1.4.md",
+  "source_sha256": "1a9116a15bcbf2a96573b6c3f07b91dc38bab20cd2b2d26dfa08374c6b5a4b64",
+  "introduction": [
+    "v1.4 chỉ đổi **phạm vi template thi đấu** (không chấm ở cả B1, B2, B3) và **cách đếm \"một chỗ\"** code chết. Không đổi tiêu chí, số mức, ngưỡng, trọng số hay điều kiện của các mức. Bản ghi chấm theo v1.3 (CAL-0-v2) giữ nguyên phiên bản v1.3.",
+    "Nguồn gốc (từ v1.3):\nSoạn 06/11/2026 từ v1.2, kết quả CAL-A (v1.1) và CAL-B (v1.2), và phân tích 60 bài lệch. Mọi quy tắc nằm **trong từng tiêu chí, tại từng mức**. Không có danh sách quy tắc chung bên ngoài; quy tắc dùng cho nhiều tiêu chí được nhắc lại ở mỗi tiêu chí.",
+    "Bản trình bày 07/11/2026 chỉ viết lại câu chữ để đọc được ngay trên màn chấm: điều kiện của từng mức ghi đầy đủ bằng lời, không dùng mã câu hỏi (Q1…) hay ký hiệu (K, H, N). **Không đổi quy tắc, ngưỡng hay mức so với bản 06/11.**",
+    "**Không đổi:**\n- 4 tiêu chí.\n- 4 mức: 4 Vượt mức cần thiết · 3 Đạt (mốc chuẩn) · 2 Chưa đạt, vấn đề cục bộ · 1 Có vấn đề mang tính hệ thống.\n- Trọng số B1 1,5 · B2 1 · B3 0,5 · B4 1.\n- B4 = `NO_TEST_DATA`.\n- B2 xét ý nghĩa của tên, B3 xét kiểu chữ của tên (từ v1.2).",
+    "**Cách chấm mỗi tiêu chí (giống nhau cho B1, B2, B3):**\n1. Đọc Phạm vi.\n2. Trả lời các câu hỏi kiểm tra theo thứ tự.\n3. Đọc bảng mức **bắt đầu từ mức 3**.\n4. Hạ mức khi có bằng chứng. Nâng lên mức 4 chỉ khi đủ mọi điều kiện của mức 4.\n5. Nếu bài khớp nhiều mức, chọn **mức thấp nhất** khớp.",
+    "**Template thi đấu** là phần code **không phụ thuộc đề bài**, thường do thí sinh tự viết sẵn và dán vào mọi bài: lớp hoặc hàm đọc/ghi nhanh (`FastReader`, `InputReader`, `input = sys.stdin.readline`), macro rút gọn (`#define rep`), `typedef`/`using` rút gọn kiểu, hàm tiện ích chung (`gcd`, `lcm`, lũy thừa modulo, `chmin`, `chmax`).",
+    "**Phép thử:** thay phần đó bằng I/O chuẩn hoặc phép toán tương đương mà **thuật toán giải bài không đổi** → là template.",
+    "**Không phải template (tính là code người viết):**\n- Hàm tiện ích đã bị sửa riêng cho đề (ví dụ `nextInt()` trừ 1 để đổi chỉ số, hàm đọc kiêm dựng đồ thị).\n- Hàm tiện ích nằm lẫn giữa phần giải.\n- `main`, `solve` và mọi hàm chứa thuật toán giải bài, dù tên quen thuộc.",
+    "**Cách xử lý:**\n- Template **không được chấm ở cả B1, B2, B3**: không đếm dòng (B1), không xét tên (B2), không xét thụt lề, magic number, code chết, kiểu chữ (B3).\n- Không gắn bằng chứng vào dòng template.\n- Màn chấm đánh dấu vùng **nghi template**; người chấm **xác nhận** hoặc **giữ để chấm**. Vùng chưa xác nhận vẫn thuộc phạm vi chấm. Mỗi người chấm tự xác nhận, không dùng chung quyết định của người kia.\n- Không chắc một đoạn có phải template hay không → giữ để chấm và ghi vào `questionsAsked`."
+  ],
+  "parameters": {
+    "na_max_code_lines": 15,
+    "code_line_exclusions": [
+      "blank",
+      "braces_only",
+      "include_import_using_package",
+      "comments_only",
+      "competition_template"
+    ],
+    "b2_level1_ratio": 0.5,
+    "b2_level1_operator": ">",
+    "b2_level2_min_uninformative_names": 1,
+    "dead_code_level2_max_sites": 1,
+    "level_count": 4,
+    "template_excluded_from": [
+      "B1",
+      "B2",
+      "B3"
+    ],
+    "misleading_name_level": 1,
+    "hard_expression_criterion": "B2",
+    "hard_expression_level": 2
+  },
+  "criteria": {
+    "B1": {
+      "id": "B1",
+      "title": "Cấu trúc & phân rã",
+      "scope": {
+        "scored": [
+          "Code lặp lại, kể cả lặp giữa các hàm.",
+          "Khối gộp nhiều trách nhiệm.",
+          "Cách tách đơn vị: hàm, hoặc khối logic trong `main` có ranh giới rõ."
+        ],
+        "not_scored": [
+          "Dòng trống, \"dính chùm\", khoảng trắng, thụt lề → chấm ở B3.",
+          "Tên → chấm ở B2.",
+          "Đúng/sai, hiệu năng, độ phức tạp → không chấm."
+        ]
+      },
+      "rules": [
+        "Bài không biên dịch được vẫn chấm. Bỏ qua lỗi cú pháp, kể cả tên không hợp lệ.",
+        "Chấm theo ngôn ngữ và phiên bản thực tế của bài (gồm Python 2). Không trừ điểm vì người chấm không quen cú pháp."
+      ],
+      "definitions": [
+        {
+          "id": "B1.D1",
+          "term": "**Dòng code**",
+          "meaning": "Dòng có lệnh. **Không đếm:** dòng trống; dòng chỉ có `{`, `}`, `)`, `end`; `#include`/`import`/`using`/`package`; dòng chỉ có chú thích; **template thi đấu** (xem mục Template thi đấu)",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B1.D2",
+          "term": "**Đoạn lặp**",
+          "meaning": "Hai hay nhiều đoạn code **giống nhau về cấu trúc**, chỉ khác hằng số, ký tự, chỉ số hoặc tên biến. Đoạn lặp phải có **≥ 2 dòng code**, hoặc chứa một rẽ nhánh hay vòng lặp. Ba lệnh đọc input riêng lẻ (`cin >> a; cin >> b; cin >> c;`) **không** là đoạn lặp",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B1.D3",
+          "term": "**Số lần lặp**",
+          "meaning": "Đếm số bản của cùng một khuôn. Ví dụ: 4 vòng lặp giống nhau cho 4 chất bài S/H/C/D = **4 lần**",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B1.D4",
+          "term": "**Gộp hợp lý**",
+          "meaning": "Gộp được thành một vòng lặp, một bảng tra, hoặc một hàm có tham số, mà code sau khi gộp không dài hơn và không khó đọc hơn. Hoán đổi số nguyên trong Java (phải chuyển sang mảng) là **khó gộp hợp lý**",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B1.D5",
+          "term": "**Đơn vị**",
+          "meaning": "Một hàm tự viết, hoặc một khối liên tục trong `main` làm một việc nhận ra được bằng đọc lướt (đọc input / xử lý / in)",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B1.D6",
+          "term": "**Gộp nhiều trách nhiệm**",
+          "meaning": "Một khối mà đọc, xử lý, in **đan xen nhau từng dòng**, không tách được thành các khối liên tục bằng đọc lướt",
+          "counts": "",
+          "does_not_count": ""
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q1",
+          "text": "Bài có bao nhiêu dòng code?",
+          "answer": "Màn chấm tự đếm theo định nghĩa trên",
+          "answer_types": [
+            "number"
+          ]
+        },
+        {
+          "id": "Q2",
+          "text": "Có đoạn lặp (theo định nghĩa) không? Lặp bao nhiêu lần? Ghi dòng của từng bản",
+          "answer": "Không / 2 lần / ≥ 3 lần",
+          "answer_types": [
+            "single_choice",
+            "items_with_lines"
+          ]
+        },
+        {
+          "id": "Q3",
+          "text": "Nếu có đoạn lặp: trong ngôn ngữ này, có gộp hợp lý được không?",
+          "answer": "Có / Không (ghi lý do)",
+          "answer_types": [
+            "boolean"
+          ]
+        },
+        {
+          "id": "Q4",
+          "text": "Có khối \"gộp nhiều trách nhiệm\" (theo định nghĩa) không?",
+          "answer": "Có / Không",
+          "answer_types": [
+            "boolean"
+          ]
+        },
+        {
+          "id": "Q5",
+          "text": "Có bao nhiêu đơn vị tự viết? Có đơn vị nào được dùng lại (gọi ≥ 2 lần) hoặc nhận tham số không?",
+          "answer": "Số đơn vị; Có / Không",
+          "answer_types": [
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "id": "Q6",
+          "text": "**Phép thử dòng trống:** nếu thêm dòng trống giữa các khối, đánh giá của bạn có đổi không?",
+          "answer": "Nếu đổi → vấn đề thuộc B3, **không hạ B1**",
+          "answer_types": [
+            "boolean"
+          ]
+        }
+      ],
+      "levels": [
+        {
+          "id": "N/A",
+          "when": [
+            "Bài có **không quá 15 dòng code** (theo định nghĩa \"dòng code\").",
+            "Bài **không có đoạn lặp** nào."
+          ],
+          "not_when": [
+            "Bài ngắn (≤ 15 dòng code) nhưng có đoạn lặp → phải cho điểm.",
+            "Người chấm không chắc. N/A không có nghĩa \"không chắc\"."
+          ],
+          "when_preamble": "**Chấm khi** đủ cả hai:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": false,
+          "evidence": "**Bằng chứng:** không cần. Để trống ô mức."
+        },
+        {
+          "id": "4",
+          "when": [
+            "Bài có **ít nhất 2 đơn vị tự viết**.",
+            "Có **ít nhất 1 đơn vị được dùng lại** (gọi ≥ 2 lần) **hoặc nhận tham số**.",
+            "**Không có đoạn lặp** nào.",
+            "**Không có khối gộp nhiều trách nhiệm** nào."
+          ],
+          "not_when": [
+            "Bài chỉ có `main` hoặc chỉ có một hàm.",
+            "Lý do chỉ là \"không có lỗi\". Không có lỗi là mức 3."
+          ],
+          "when_preamble": "**Chấm khi** đủ cả bốn:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": false,
+          "evidence": "**Bằng chứng:** không cần."
+        },
+        {
+          "id": "3",
+          "when": [
+            "**Không có đoạn lặp** nào.",
+            "**Không có khối gộp nhiều trách nhiệm** nào.",
+            "Mỗi đơn vị làm một việc."
+          ],
+          "not_when": [
+            "Bài không tách hàm, khi không có gì đáng tách.",
+            "Thiếu dòng trống, code \"dính chùm\" (dùng phép thử dòng trống → chuyển sang B3).",
+            "Code dài."
+          ],
+          "when_preamble": "**Chấm khi** đủ cả ba:",
+          "not_when_preamble": "**Không hạ khỏi mức 3 chỉ vì:**",
+          "evidence_required": false,
+          "evidence": "**Bằng chứng:** không cần."
+        },
+        {
+          "id": "2",
+          "when": [
+            "(a) Có đoạn lặp **2 lần** và **gộp hợp lý được**.",
+            "(b) Có đoạn lặp (2 lần hoặc ≥ 3 lần) nhưng **không gộp hợp lý được** trong ngôn ngữ này. Trường hợp này **tối đa mức 2**, ghi lý do khó gộp.",
+            "(c) Tách đơn vị chưa nhất quán, và chỉ ra được chỗ đó."
+          ],
+          "not_when": [
+            "lý do chỉ là dòng trống hoặc khoảng trắng (→ B3)."
+          ],
+          "when_preamble": "**Chấm khi** có **một** trong các trường hợp:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": true,
+          "evidence": "**Bằng chứng: bắt buộc.** Ghi dòng của từng bản lặp, hoặc chỗ tách chưa nhất quán."
+        },
+        {
+          "id": "1",
+          "when": [
+            "(a) Có đoạn lặp **≥ 3 lần** và **gộp hợp lý được**.",
+            "(b) Có **khối gộp nhiều trách nhiệm**: đọc, xử lý, in đan xen nhau từng dòng."
+          ],
+          "not_when": [
+            "lý do chỉ là dòng trống hoặc khoảng trắng (→ B3)."
+          ],
+          "when_preamble": "**Chấm khi** có **một** trong các trường hợp:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": true,
+          "evidence": "**Bằng chứng: bắt buộc.**"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "B1.A1",
+          "example": "Lặp 4 lần theo chất bài, gộp được bằng mảng → mức 1",
+          "submissions": "s394841154, s521878602 (CAL-A)",
+          "meaning": "Trước đây lệch 2/1 vì \"cùng khuôn khác ký tự\""
+        },
+        {
+          "id": "B1.A2",
+          "example": "Lặp giữa hai hàm find/insert",
+          "submissions": "s097003483, s851709614 (CAL-B)",
+          "meaning": "Đếm 2 lần → mức 2"
+        },
+        {
+          "id": "B1.A3",
+          "example": "Ba khối hoán đổi trong Java, khó gộp → tối đa mức 2",
+          "submissions": "s571323675 (CAL-0)",
+          "meaning": "Đoạn lặp không gộp hợp lý được"
+        },
+        {
+          "id": "B1.A4",
+          "example": "Ba lệnh đọc riêng lẻ không phải đoạn lặp",
+          "submissions": "s159244497, s412320163 (CAL-A)",
+          "meaning": "Không hạ"
+        },
+        {
+          "id": "B1.A5",
+          "example": "Hạ sai vì \"dính chùm\"",
+          "submissions": "s699155531 (CAL-B), s970580468 (CAL-A)",
+          "meaning": "Phép thử dòng trống → B3"
+        },
+        {
+          "id": "B1.A6",
+          "example": "N/A",
+          "submissions": "s735640040 (CAL-0)",
+          "meaning": "—"
+        }
+      ],
+      "items": [],
+      "level_preamble": "",
+      "unavailable_reason": null
+    },
+    "B2": {
+      "id": "B2",
+      "title": "Đặt tên & độ rõ",
+      "scope": {
+        "scored": [
+          "Tên có cho biết vai trò không.",
+          "Tên có gây hiểu nhầm không.",
+          "Biểu thức có hiểu được trong một lần đọc không."
+        ],
+        "not_scored": [
+          "Tên nằm trong template thi đấu (xem mục Template thi đấu).",
+          "Kiểu chữ của tên (camelCase, snake_case, PascalCase) → chấm ở B3.",
+          "Cấu trúc, trùng lặp → chấm ở B1.",
+          "Đúng/sai, hiệu năng → không chấm."
+        ]
+      },
+      "rules": [
+        "**Luôn phải cho điểm.** N/A ở B2 là lỗi chấm.",
+        "Bài không biên dịch được vẫn chấm. Bỏ qua lỗi cú pháp.",
+        "**Bắt buộc mở đề** trước khi trừ điểm tên ngắn. Tên trùng ký hiệu của đề thì không bị trừ.",
+        "Chữ trong chú thích bị lỗi mã hóa (\"?\" liên tiếp) → bỏ qua, ghi vào `questionsAsked`."
+      ],
+      "definitions": [
+        {
+          "id": "B2.D1",
+          "term": "**Tên ở chỗ quan trọng**",
+          "meaning": "Chỉ xét phần code người viết, không xét template. Tên của: dữ liệu đầu vào chính, kết quả, cấu trúc lưu trữ (mảng, danh sách, bảng băm), hàm tự viết, hằng tự định nghĩa, biến điều khiển luồng (cờ, biến dừng)",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B2.D2",
+          "term": "**Biến đếm**",
+          "meaning": "Biến chỉ dùng làm chỉ số hoặc đếm vòng lặp trong phạm vi vòng lặp đó. `i`, `j`, `k` **kể cả lồng nhau** là hợp lệ. Biến tên `j` nhưng giữ giá trị input hoặc quyết định dừng thì **không** phải biến đếm",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B2.D3",
+          "term": "**Lấy từ đề**",
+          "meaning": "Tên trùng ký hiệu đề dùng (`n`, `q`, `R`, `S`, `T`, `x`, `a`, `b`…) và dùng đúng vai trò đề nêu. Mở đề để kiểm — xem bảng tra ở cuối",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B2.D4",
+          "term": "**Không mang thông tin**",
+          "meaning": "Người đọc **không đoán được vai trò** từ tên và ngữ cảnh, gồm: một chữ cái không phải biến đếm và không lấy từ đề; viết tắt không đoán được (`fc`, `sc`, `ddd`, `my`); tên chỉ nói kiểu dữ liệu (`arr`, `list`, `str`, `data`, `temp`, `tmp`, `L`); tên phiên âm hay ngôn ngữ khác mà không đoán được nghĩa",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B2.D5",
+          "term": "**Gây hiểu nhầm**",
+          "meaning": "(a) Trùng tên hàm, lớp, kiểu hoặc gần trùng từ khóa có sẵn của ngôn ngữ (`max`, `min`, `list`, `str`, `sum` trong Python; `getchar` tự viết trong C; biến tên `Math`, `Enum` trong Java); (b) viết tắt trùng một nghĩa phổ biến khác (`ip` cho \"là số nguyên tố\"); (c) tên nói vai trò khác hẳn vai trò thật (`_temp` giữ toàn bộ dữ liệu chính)",
+          "counts": "",
+          "does_not_count": ""
+        },
+        {
+          "id": "B2.D6",
+          "term": "**Biểu thức khó đọc**",
+          "meaning": "Một dòng có ≥ 3 phép toán lồng nhau mà không đặt biến trung gian, hoặc dùng mẹo bit/toán mà không có tên hay chú thích giải thích",
+          "counts": "",
+          "does_not_count": ""
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q1",
+          "text": "Liệt kê các tên ở chỗ quan trọng",
+          "answer": "Màn chấm gợi ý danh sách tên trích từ code; bỏ chọn tên không quan trọng",
+          "answer_types": [
+            "labeled_names"
+          ]
+        },
+        {
+          "id": "Q2",
+          "text": "Gắn nhãn từng tên: *biến đếm* / *lấy từ đề* / *rõ vai trò* / *không mang thông tin* / *gây hiểu nhầm*",
+          "answer": "Theo định nghĩa",
+          "answer_types": [
+            "labeled_names"
+          ]
+        },
+        {
+          "id": "Q3",
+          "text": "Có biểu thức khó đọc không? Ghi dòng",
+          "answer": "Có / Không",
+          "answer_types": [
+            "boolean",
+            "items_with_lines"
+          ]
+        }
+      ],
+      "levels": [
+        {
+          "id": "4",
+          "when": [
+            "**Không có tên nào** *không mang thông tin*.",
+            "**Không có tên nào** *gây hiểu nhầm*.",
+            "**Không có biểu thức khó đọc** nào.",
+            "Có **ít nhất 1 tên nói được ý nghĩa nghiệp vụ**, không chỉ vai trò kỹ thuật (ví dụ `maxProfit`, `isPrime`, `missingCards`)."
+          ],
+          "not_when": [
+            "mọi tên chỉ \"hợp lệ\" vì là biến đếm hoặc lấy từ đề → mức 3."
+          ],
+          "when_preamble": "**Chấm khi** đủ cả bốn:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": false,
+          "evidence": "**Bằng chứng:** không cần."
+        },
+        {
+          "id": "3",
+          "when": [
+            "**Không có tên nào** *không mang thông tin*.",
+            "**Không có tên nào** *gây hiểu nhầm*.",
+            "**Không có biểu thức khó đọc** nào."
+          ],
+          "not_when": [
+            "tên ngắn thuộc nhãn *biến đếm* hoặc *lấy từ đề*."
+          ],
+          "when_preamble": "**Chấm khi** đủ cả ba:",
+          "not_when_preamble": "**Không hạ khỏi mức 3 chỉ vì:**",
+          "evidence_required": false,
+          "evidence": "**Bằng chứng:** không cần."
+        },
+        {
+          "id": "2",
+          "when": [
+            "(a) Có tên *không mang thông tin*, nhưng **không quá một nửa** số tên ở chỗ quan trọng, và **không có tên gây hiểu nhầm**.",
+            "(b) Có **biểu thức khó đọc**."
+          ],
+          "not_when": [
+            "lý do là kiểu chữ sai quy ước (→ B3)."
+          ],
+          "when_preamble": "**Chấm khi** có **một** trong các trường hợp:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": true,
+          "evidence": "**Bằng chứng: bắt buộc.** Ghi dòng khai báo hoặc dòng dùng các tên đó, hoặc dòng có biểu thức khó đọc."
+        },
+        {
+          "id": "1",
+          "when": [
+            "(a) **Hơn một nửa** số tên ở chỗ quan trọng là *không mang thông tin*.",
+            "(b) Có **ít nhất 1 tên gây hiểu nhầm**."
+          ],
+          "not_when": [
+            "lý do là kiểu chữ sai quy ước (→ B3)."
+          ],
+          "when_preamble": "**Chấm khi** có **một** trong các trường hợp:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": true,
+          "evidence": "**Bằng chứng: bắt buộc.**"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "B2.A1",
+          "example": "Tên lấy từ đề, không trừ",
+          "submissions": "s951224613 (`n`, `R` của p02258), s743229286 (`n`, `x` của p02412)",
+          "meaning": "Trước đây Hậu trừ"
+        },
+        {
+          "id": "B2.A2",
+          "example": "`i`, `j`, `k` lồng nhau hợp lệ",
+          "submissions": "s743229286",
+          "meaning": "—"
+        },
+        {
+          "id": "B2.A3",
+          "example": "Gây hiểu nhầm",
+          "submissions": "s793802691 (`ip`), s097003483 (`getchar`), s678888298 (`Enum`)",
+          "meaning": "→ mức 1"
+        },
+        {
+          "id": "B2.A4",
+          "example": "Một tên không mang thông tin trong vài tên",
+          "submissions": "s070683275 (`a`), s737733022 (`t`)",
+          "meaning": "→ mức 2"
+        },
+        {
+          "id": "B2.A5",
+          "example": "Phần lớn tên không mang thông tin",
+          "submissions": "s622263223 (`b`, `s`, `r` — kiểm `r` với đề)",
+          "meaning": "→ mức 1 nếu hơn một nửa, mức 2 nếu không quá một nửa"
+        }
+      ],
+      "items": [],
+      "level_preamble": "Các mức dưới đây đếm trên **danh sách tên ở chỗ quan trọng** (Q1).",
+      "unavailable_reason": null
+    },
+    "B3": {
+      "id": "B3",
+      "title": "Trình bày & tài liệu",
+      "scope": {
+        "scored": [
+          "Thụt lề, dòng trống, khoảng trắng, vị trí ngoặc.",
+          "Kiểu chữ của tên theo quy ước ngôn ngữ.",
+          "Magic number.",
+          "Code chết, code bị chú thích lại, chú thích."
+        ],
+        "not_scored": [
+          "Mọi dòng thuộc template thi đấu (xem mục Template thi đấu).",
+          "Ý nghĩa của tên → chấm ở B2.",
+          "Code lặp → chấm ở B1.",
+          "Đúng/sai, hiệu năng → không chấm."
+        ]
+      },
+      "rules": [
+        "**Luôn phải cho điểm.** N/A ở B3 là lỗi chấm.",
+        "Bài không biên dịch được vẫn chấm. **Lỗi cú pháp** (kể cả tên lớp không hợp lệ làm bài không biên dịch) **không** tính vào B3.",
+        "Chấm theo ngôn ngữ và phiên bản thực tế (gồm Python 2). Không trừ điểm vì người chấm không quen cú pháp.",
+        "**\"?\" liên tiếp thay cho chữ không phải Latin** là lỗi mã hóa của dữ liệu → bỏ qua, ghi vào `questionsAsked`."
+      ],
+      "definitions": [
+        {
+          "id": "B3.D1",
+          "term": "**Code chết**",
+          "meaning": "Biến, hằng, `#define`, hàm khai báo mà không dùng; lệnh không bao giờ chạy tới (sau `return`, sau vòng lặp vô hạn không có `break`)",
+          "counts": "Biến, hằng, `#define`, hàm khai báo mà không dùng; lệnh không bao giờ chạy tới (sau `return`, sau vòng lặp vô hạn không có `break`)",
+          "does_not_count": "`#include`/`import` thừa; template thi đấu (xem mục Template thi đấu) dù không dùng hết"
+        },
+        {
+          "id": "B3.D2",
+          "term": "**Code bị chú thích lại**",
+          "meaning": "Dòng code hợp lệ bị biến thành chú thích, kể cả `printf`/`print`/`System.out` debug",
+          "counts": "Dòng code hợp lệ bị biến thành chú thích, kể cả `printf`/`print`/`System.out` debug",
+          "does_not_count": "Chú thích bằng lời; chú thích TODO"
+        },
+        {
+          "id": "B3.D3",
+          "term": "**Một chỗ**",
+          "meaning": "Một khối liên tục, hoặc một dòng rời. Hai đoạn chỉ cách nhau bởi dòng trống hoặc dòng chú thích bằng lời vẫn là **một chỗ**",
+          "counts": "Một khối liên tục, hoặc một dòng rời. Hai đoạn chỉ cách nhau bởi dòng trống hoặc dòng chú thích bằng lời vẫn là **một chỗ**",
+          "does_not_count": "Hai đoạn có dòng code đang chạy xen giữa thì là **hai chỗ**"
+        },
+        {
+          "id": "B3.D4",
+          "term": "**Magic number**",
+          "meaning": "Hằng số ảnh hưởng logic chính, không có tên, **không suy ra được từ đề**",
+          "counts": "Hằng số ảnh hưởng logic chính, không có tên, **không suy ra được từ đề**",
+          "does_not_count": "Hằng hoặc tên lệnh lấy từ đề; giới hạn, kích thước mảng, giá trị chặn suy ra từ ràng buộc đề; 0, 1, 2 (chỉ số, bước nhảy, khởi tạo, số nguyên tố đầu tiên); 26 (số chữ cái), 128/256 (bảng mã ký tự), 10 (cơ số)"
+        },
+        {
+          "id": "B3.D5",
+          "term": "**Đọc sai cấp khối**",
+          "meaning": "Lệnh trông như ngoài `if`/vòng lặp nhưng thực ra ở trong, hoặc ngược lại; dấu đóng khối lệch khiến không biết khối nào kết thúc",
+          "counts": "Lệnh trông như ngoài `if`/vòng lặp nhưng thực ra ở trong, hoặc ngược lại; dấu đóng khối lệch khiến không biết khối nào kết thúc",
+          "does_not_count": "Thụt lệch nhưng vẫn nhìn ra đúng cấp khối"
+        },
+        {
+          "id": "B3.D6",
+          "term": "**Không thụt lề**",
+          "meaning": "Mọi dòng thân khối lồng nhau nằm cùng cột với dòng mở khối",
+          "counts": "Mọi dòng thân khối lồng nhau nằm cùng cột với dòng mở khối",
+          "does_not_count": "—"
+        }
+      ],
+      "questions": [
+        {
+          "id": "Q1",
+          "text": "đánh dấu mọi mục gặp phải, ghi dòng cho từng mục",
+          "answer": "đánh dấu mọi mục gặp phải, ghi dòng cho từng mục",
+          "answer_types": [
+            "items_with_lines"
+          ]
+        }
+      ],
+      "levels": [
+        {
+          "id": "4",
+          "when": [
+            "**Không gặp mục nào** trong danh sách M1–M11.",
+            "Kiểu chữ của tên nhất quán và đúng quy ước ngôn ngữ ở mọi chỗ.",
+            "Chú thích (nếu có) đặt đúng chỗ."
+          ],
+          "not_when": [
+            "thiếu chú thích **không đủ** để lên mức 4, nhưng cũng không loại mức 4."
+          ],
+          "when_preamble": "**Chấm khi** đủ cả ba:",
+          "not_when_preamble": "**Lưu ý:**",
+          "evidence_required": false,
+          "evidence": "**Bằng chứng:** không cần."
+        },
+        {
+          "id": "3",
+          "when": [
+            "Chỉ gặp các mục nhẹ M8–M11: thụt lệch nhưng nhất quán và đọc đúng cấp khối; thiếu dòng trống nhẹ, khoảng trắng không đều, ngoặc đặt sát, nhiều lệnh trên một dòng; đúng 1 magic number; chú thích thừa.",
+            "Không gặp mục nào nhưng chưa đủ điều kiện mức 4."
+          ],
+          "not_when": [
+            "Thiếu chú thích.",
+            "Thụt lệch mà vẫn đọc đúng cấp khối.",
+            "Lỗi mã hóa (\"?\" liên tiếp)."
+          ],
+          "when_preamble": "**Chấm khi** có **một** trong các trường hợp:",
+          "not_when_preamble": "**Không hạ khỏi mức 3 chỉ vì:**",
+          "evidence_required": false,
+          "evidence": "**Bằng chứng:** không cần."
+        },
+        {
+          "id": "2",
+          "when": [
+            "M3: thụt lề sai ở một số chỗ làm đọc sai cấp khối.",
+            "M4: code chết hoặc code bị chú thích lại ở đúng 1 chỗ.",
+            "M5: từ 2 magic number khác nhau trở lên ở chỗ quan trọng.",
+            "M6: kiểu chữ của tên không nhất quán trong tệp, hoặc sai quy ước ngôn ngữ.",
+            "M7: thiếu dòng trống đến mức khó nhận ra các khối."
+          ],
+          "not_when": [
+            "lý do là tên không mang thông tin (→ B2) hoặc code lặp (→ B1)."
+          ],
+          "when_preamble": "**Chấm khi** gặp **ít nhất một** vấn đề cục bộ (M3–M7) và **không có** vấn đề hệ thống:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": true,
+          "evidence": "**Bằng chứng: bắt buộc.** Ghi dòng của từng mục."
+        },
+        {
+          "id": "1",
+          "when": [
+            "M1: không thụt lề ở hầu hết các khối lồng nhau. \"Không thụt lề nhưng vẫn đọc được\" **vẫn là mức 1**.",
+            "M2: code chết hoặc code bị chú thích lại ở từ 2 chỗ trở lên."
+          ],
+          "not_when": [
+            "lý do là tên không mang thông tin (→ B2) hoặc code lặp (→ B1)."
+          ],
+          "when_preamble": "**Chấm khi** gặp **ít nhất một** vấn đề hệ thống:",
+          "not_when_preamble": "**Không chấm khi:**",
+          "evidence_required": true,
+          "evidence": "**Bằng chứng: bắt buộc.**"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "B3.A1",
+          "example": "M1 không thụt lề → mức 1",
+          "submissions": "s767321770, s950870413, s415731616 (CAL-B)",
+          "meaning": "Trước đây lệch 2/1, 3/1"
+        },
+        {
+          "id": "B3.A2",
+          "example": "M3 đọc sai cấp khối → mức 2",
+          "submissions": "s549543966, s875495182 (CAL-B)",
+          "meaning": "—"
+        },
+        {
+          "id": "B3.A3",
+          "example": "M8 thụt lệch nhưng đọc đúng → mức 3",
+          "submissions": "s293943991 (CAL-B)",
+          "meaning": "—"
+        },
+        {
+          "id": "B3.A4",
+          "example": "M2 code chết hoặc code bị chú thích lại ở ≥ 2 chỗ → mức 1",
+          "submissions": "s673451868 (CAL-A), cần kiểm lại số chỗ theo D10",
+          "meaning": "Trước đây lệch 4/1"
+        },
+        {
+          "id": "B3.A5",
+          "example": "Không phải magic number",
+          "submissions": "`j = 2` khi xét nguyên tố (s699155531); giới hạn theo đề (s820142468)",
+          "meaning": "—"
+        },
+        {
+          "id": "B3.A6",
+          "example": "C++ không bắt camelCase",
+          "submissions": "s243349107 (`binaryserch`)",
+          "meaning": "Chỉ xét nhất quán"
+        },
+        {
+          "id": "B3.A7",
+          "example": "Lỗi mã hóa bỏ qua",
+          "submissions": "s373603600, s521878602 (CAL-A)",
+          "meaning": "—"
+        },
+        {
+          "id": "B3.A8",
+          "example": "M4 một khối code bị chú thích lại liên tục (kể cả cả một hàm) → 1 chỗ → mức 2",
+          "submissions": "—",
+          "meaning": "D10"
+        }
+      ],
+      "items": [
+        {
+          "id": "M1",
+          "text": "Không thụt lề (theo định nghĩa) ở **hầu hết** khối lồng nhau",
+          "group": "systemic",
+          "group_text": "Hệ thống"
+        },
+        {
+          "id": "M2",
+          "text": "Code chết hoặc code bị chú thích lại ở **≥ 2 chỗ**",
+          "group": "systemic",
+          "group_text": "Hệ thống"
+        },
+        {
+          "id": "M3",
+          "text": "Thụt lề sai ở một số chỗ làm **đọc sai cấp khối**",
+          "group": "local",
+          "group_text": "Cục bộ"
+        },
+        {
+          "id": "M4",
+          "text": "Code chết hoặc code bị chú thích lại ở **1 chỗ**",
+          "group": "local",
+          "group_text": "Cục bộ"
+        },
+        {
+          "id": "M5",
+          "text": "**≥ 2** magic number khác nhau ở chỗ quan trọng",
+          "group": "local",
+          "group_text": "Cục bộ"
+        },
+        {
+          "id": "M6",
+          "text": "Kiểu chữ của tên **không nhất quán** trong tệp, hoặc sai quy ước ngôn ngữ (bảng trên)",
+          "group": "local",
+          "group_text": "Cục bộ"
+        },
+        {
+          "id": "M7",
+          "text": "Thiếu dòng trống đến mức **khó nhận ra các khối**",
+          "group": "local",
+          "group_text": "Cục bộ"
+        },
+        {
+          "id": "M8",
+          "text": "Thụt lề lệch hoặc khác quy ước phổ biến nhưng nhất quán, **không** đọc sai cấp khối",
+          "group": "blocks_level_4",
+          "group_text": "Chỉ ngăn mức 4"
+        },
+        {
+          "id": "M9",
+          "text": "Thiếu dòng trống nhẹ; khoảng trắng quanh toán tử không đều; ngoặc đặt sát; nhiều lệnh trên một dòng",
+          "group": "blocks_level_4",
+          "group_text": "Chỉ ngăn mức 4"
+        },
+        {
+          "id": "M10",
+          "text": "Đúng 1 magic number",
+          "group": "blocks_level_4",
+          "group_text": "Chỉ ngăn mức 4"
+        },
+        {
+          "id": "M11",
+          "text": "Chú thích thừa (TODO, lặp lại code)",
+          "group": "blocks_level_4",
+          "group_text": "Chỉ ngăn mức 4"
+        }
+      ],
+      "level_preamble": "",
+      "unavailable_reason": null
+    },
+    "B4": {
+      "id": "B4",
+      "title": "B4",
+      "scope": {
+        "scored": [],
+        "not_scored": [
+          "- B4 = `NO_TEST_DATA`."
+        ]
+      },
+      "rules": [],
+      "definitions": [],
+      "questions": [],
+      "levels": [],
+      "anchors": [],
+      "items": [],
+      "level_preamble": "",
+      "unavailable_reason": "NO_TEST_DATA"
+    }
+  },
+  "language_conventions": [
+    {
+      "language": "Java",
+      "variables_functions": "camelCase",
+      "classes": "PascalCase",
+      "constants": "UPPER_SNAKE",
+      "notes": "Biến hoặc method viết flatcase (`sortnum`) hay PascalCase (`Math`) là sai quy ước"
+    },
+    {
+      "language": "Python",
+      "variables_functions": "snake_case",
+      "classes": "PascalCase",
+      "constants": "UPPER_SNAKE",
+      "notes": "`if`/`for` một dòng hợp lệ; tên một từ chữ thường đều hợp lệ"
+    },
+    {
+      "language": "C/C++",
+      "variables_functions": "**Không bắt buộc kiểu nào**",
+      "classes": "—",
+      "constants": "`#define` thường UPPER",
+      "notes": "**Chỉ xét nhất quán trong tệp.** Không bắt camelCase hay snake_case"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "topic": "N/A B1",
+      "chosen": "≤ 15 dòng code (**không** tính dòng trống, dòng chỉ có ngoặc, include/import, chú thích, template) và không lặp",
+      "rejected": "Giữ \"không có ranh giới đáng tách\": khó định nghĩa \"ranh giới\""
+    },
+    {
+      "id": "D2",
+      "topic": "Ngưỡng B2",
+      "chosen": "K > N/2 → 1; 1 ≤ K ≤ N/2 → 2 (K = số tên không mang thông tin, N = số tên ở chỗ quan trọng)",
+      "rejected": "≥ 3 tên → 1"
+    },
+    {
+      "id": "D3",
+      "topic": "Code chết",
+      "chosen": "1 chỗ → 2; ≥ 2 chỗ → 1",
+      "rejected": "Bất kỳ → 1 (v1.2)"
+    },
+    {
+      "id": "D6",
+      "topic": "Template thi đấu",
+      "chosen": "Không đếm dòng ở B1, không tính code chết ở B3 (v1.3; v1.4 mở rộng ở D9)",
+      "rejected": "Tính như code thường"
+    },
+    {
+      "id": "D7",
+      "topic": "Gây hiểu nhầm",
+      "chosen": "→ mức 1",
+      "rejected": "→ mức 2"
+    },
+    {
+      "id": "D8",
+      "topic": "Biểu thức khó đọc",
+      "chosen": "Giữ trong B2 (→ mức 2)",
+      "rejected": "Bỏ khỏi B2"
+    },
+    {
+      "id": "D5",
+      "topic": "Số mức",
+      "chosen": "Giữ 4",
+      "rejected": "Gộp 3"
+    },
+    {
+      "id": "D9",
+      "topic": "Phạm vi template",
+      "chosen": "Không chấm template ở cả B1, B2, B3; định nghĩa theo phép thử \"không phụ thuộc đề\"; người chấm tự xác nhận vùng template",
+      "rejected": "B: chấm template như code thường. C: giữ D6 (chỉ B1, B3)"
+    },
+    {
+      "id": "D10",
+      "topic": "Một chỗ code chết",
+      "chosen": "Dòng trống hoặc chú thích bằng lời xen giữa không tách chỗ; có dòng code đang chạy xen giữa thì tách",
+      "rejected": "Đếm theo từng dòng hoặc từng đoạn liền kề tuyệt đối"
+    }
+  ],
+  "problem_symbols_source": "seeds/problem_symbols_v1.3.json"
+}

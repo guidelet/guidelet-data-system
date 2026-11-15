@@ -305,11 +305,15 @@ def scoring_data(db_session):
 
 @pytest.fixture(autouse=True)
 def historical_checklist_contract(request, monkeypatch):
-    """Existing scoring cases retain schema 1/2 contracts; schema 3 opts in explicitly.
+    """Construct historical v1.3 cases; v1.4 tests exercise real current defaults.
 
-    This patches only the format selector in tests, never the rubric/version,
-    persistence, permissions, validation or export implementation.
+    Preserve all historical assertions and schema selectors. Dedicated rubric_v14
+    tests opt out of both version and selector patches, including browser tests.
     """
+    if request.node.get_closest_marker('rubric_v14'):
+        return
+    from app.scoring.service import RUBRIC
+    monkeypatch.setitem(RUBRIC, 'rubricConfigId', 'v1.3')
     if request.node.get_closest_marker("conditions"):
         return
     from importlib import import_module

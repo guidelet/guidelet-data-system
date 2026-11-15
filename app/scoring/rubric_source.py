@@ -51,11 +51,13 @@ def presentation_levels(text):
 
 
 def compile_source(path=SOURCE):
+    path = Path(path)
+    version = "v1.4" if path.name == "barem_v1.4.md" else "v1.3"
     content = path.read_text(encoding="utf-8")
     intro = content.split("## B1.", 1)[0]
     data = {
-        "version": "v1.3", "rubricConfigId": "v1.3",
-        "source_path": "docs/barem/barem_v1.3.md",
+        "version": version, "rubricConfigId": version,
+        "source_path": f"docs/barem/barem_{version}.md",
         "source_sha256": hashlib.sha256(content.encode()).hexdigest(),
         "introduction": [block for block in re.split(r"\n\s*\n", intro) if block and not block.startswith(("#", "---"))],
         "parameters": {},
@@ -105,7 +107,9 @@ def compile_source(path=SOURCE):
         }
     data["criteria"]["B4"] = {"id": "B4", "title": "B4", "scope": {"scored": [], "not_scored": [next(line for line in content.splitlines() if line.startswith('- B4 ='))]}, "rules": [], "definitions": [], "questions": [], "levels": [], "anchors": [], "unavailable_reason": "NO_TEST_DATA"}
     decision_section = content.split("## Các điểm đã chốt", 1)[1]
-    data["decisions"] = [dict(zip(("id", "topic", "chosen", "rejected"), row, strict=True)) for row in table(decision_section)]
+    if version == "v1.4":
+        decision_section = decision_section.split("## Thay đổi so với v1.3")[0]
+    data["decisions"] = [dict(zip(("id", "topic", "chosen", "rejected"), row, strict=True)) for part in re.split(r"^## ", decision_section, flags=re.M) for row in table(part)]
     decisions = {row["id"]: row["chosen"] for row in data["decisions"]}
     data["parameters"] = {
         "na_max_code_lines": int(re.search(r"≤ (\d+) dòng code", decisions["D1"])[1]),
@@ -115,7 +119,7 @@ def compile_source(path=SOURCE):
         "b2_level2_min_uninformative_names": int(re.search(r"(\d+) ≤ K", decisions["D2"])[1]),
         "dead_code_level2_max_sites": int(re.search(r"(\d+) chỗ", decisions["D3"])[1]),
         "level_count": int(re.search(r"\d+", decisions["D5"])[0]),
-        "template_excluded_from": ["B1_code_lines", "B3_dead_code"],
+        "template_excluded_from": ["B1", "B2", "B3"] if version == "v1.4" else ["B1_code_lines", "B3_dead_code"],
         "misleading_name_level": int(re.search(r"mức (\d+)", decisions["D7"])[1]),
         "hard_expression_criterion": re.search(r"B\d", decisions["D8"])[0],
         "hard_expression_level": int(re.search(r"mức (\d+)", decisions["D8"])[1]),
@@ -123,10 +127,14 @@ def compile_source(path=SOURCE):
     return RubricV13.model_validate(data)
 
 
-def generate():
-    value = compile_source()
-    OUTPUT.write_text(json.dumps(value.model_dump(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+def generate(version='v1.3'):
+    value = compile_source(ROOT / f'docs/barem/barem_{version}.md')
+    output = Path(__file__).with_name(f'scoring_rubric_{version}.json')
+    output.write_text(json.dumps(value.model_dump(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    generate()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--version', choices=('v1.3', 'v1.4'), default='v1.3')
+    generate(parser.parse_args().version)

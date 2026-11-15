@@ -39,6 +39,17 @@ def seed_v13():
     click.echo("RUBRIC_SEED_AUDIT " + json.dumps(report))
 
 
+@rubric_cli.command("seed-v14")
+@with_appcontext
+def seed_v14():
+    """Add v1.4 only, auditing all existing scoring rows before and after."""
+    try:
+        report = seed_rubric(db.session, RubricSeedOptions(Path(current_app.root_path).parent / "seeds", version="v1.4"))
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo("RUBRIC_SEED_AUDIT " + json.dumps(report))
+
+
 @rubric_cli.command("check-symbols")
 @click.option("--statements-dir", type=click.Path(exists=True, file_okay=False, path_type=Path), required=True)
 @click.option("--lookup", type=click.Path(exists=True, dir_okay=False, path_type=Path), default=LOOKUP_PATH)

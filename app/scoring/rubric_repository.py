@@ -15,11 +15,12 @@ class RubricRepository:
         self.session = session
 
     def lock_seed(self):
-        self.session.execute(text("LOCK TABLE calibration_record, quality_score, rubric_config, rubric_weight, problem_symbol_lookup IN SHARE ROW EXCLUSIVE MODE"))
+        self.session.execute(text("LOCK TABLE calibration_record, quality_score, criterion_score, evidence_line, rubric_config, rubric_weight, problem_symbol_lookup IN SHARE ROW EXCLUSIVE MODE"))
 
-    def snapshot(self):
+    def snapshot(self, include_details=False):
         # Row text comes from PostgreSQL JSONB, including every stored column.
-        return {table: self.session.scalars(text(f"SELECT to_jsonb(t)::text FROM {table} t ORDER BY to_jsonb(t)::text")).all() for table in AUDIT_TABLES}
+        tables = (*AUDIT_TABLES, 'criterion_score', 'evidence_line') if include_details else AUDIT_TABLES
+        return {table: self.session.scalars(text(f"SELECT to_jsonb(t)::text FROM {table} t ORDER BY to_jsonb(t)::text")).all() for table in tables}
 
     def read_only_snapshot(self):
         self.session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))

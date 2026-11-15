@@ -1,0 +1,39 @@
+"use strict";
+window.ScoringTemplateTools = function({form, state, lines, ranges, getMask, setMask, readOnly}) {
+ const raw=document.getElementById('template-data');if(!raw)return null;
+ const data=JSON.parse(raw.textContent),container=document.getElementById('template-regions'),notice=document.getElementById('template-notice');
+ const expanded=new Set(),candidates=[...data.candidates];let picking=null,first=null,revision=0;
+ function button(text,action,mutable=true){const b=document.createElement('button');b.type='button';b.textContent=text;b.disabled=readOnly&&mutable;b.onclick=action;return b;}
+ function message(text){notice.textContent=text;}
+ function allEvidence(){return Object.keys(state).flatMap(k=>(state[k].unmatched?['unmatched']:state[k].conditions).flatMap(id=>lines(k,id)||[]));}
+ function excluded(n){return getMask().confirmed.some(r=>r.start<=n&&n<=r.end);}
+ function fold(){const mask=getMask();document.querySelectorAll('.code-line,.line-number').forEach(el=>{const n=Number(el.dataset.line),r=mask.confirmed.find(r=>r.start<=n&&n<=r.end);el.classList.toggle('confirmed-template',!!r);el.hidden=!!r&&!expanded.has(`${r.start}:${r.end}`);});}
+ function render(){container.replaceChildren();const mask=getMask();
+  for(const r of mask.confirmed){const id=`${r.start}:${r.end}`,row=document.createElement('div');row.className='template-region';const label=document.createElement('span');label.textContent=`Đã loại template khỏi B1/B2/B3 · ${r.end-r.start+1} dòng (${r.start}–${r.end})`;row.append(label,button(expanded.has(id)?'Thu gọn':'Mở xem',()=>{expanded.has(id)?expanded.delete(id):expanded.add(id);render();},false),button('Giữ để chấm',()=>{setMask({...mask,confirmed:mask.confirmed.filter(x=>x!==r)});render();refresh();}));container.append(row);}
+  for(const c of candidates){if(mask.kept.includes(c.id)||mask.confirmed.some(r=>c.start<=r.end&&c.end>=r.start))continue;const row=document.createElement('div');row.className='template-region';const label=document.createElement('span');label.textContent=`Nghi template · ${c.end-c.start+1} dòng · ${c.reason} (${c.start}–${c.end})`;
+   row.append(label,button('Xác nhận template',()=>{const conflict=allEvidence().filter(n=>c.start<=n&&n<=c.end);if(conflict.length){message(`Xung đột bằng chứng ở dòng ${ranges(conflict)}. Tự gỡ bằng chứng hoặc sửa biên; chưa thay đổi template.`);return;}if(Object.keys(state).some(k=>(state[k].unmatched?['unmatched']:state[k].conditions).some(id=>lines(k,id)===null))){message('Sửa số dòng bằng chứng không hợp lệ trước khi xác nhận.');return;}setMask({...mask,confirmed:[...mask.confirmed,{start:c.start,end:c.end,source:c.source||'candidate'}]});message('Đã xác nhận template.');render();refresh();}),button('Giữ để chấm',()=>{setMask({...mask,kept:[...mask.kept,c.id]});render();}),button('Sửa biên',()=>{picking=c;first=null;message('Bấm hai số dòng đầu–cuối để sửa biên.');}));container.append(row);}
+  fold();
+ }
+ function choose(event){const b=event.target.closest('.line-number');if(!b||!picking)return;if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;event.preventDefault();event.stopImmediatePropagation();if(readOnly)return;const n=Number(b.dataset.line);if(n>data.code.split(/\r?\n/).length)return;if(first===null){first=n;message(`Đã chọn dòng ${n}; bấm dòng cuối.`);return;}const start=Math.min(n,first),end=Math.max(n,first);if(getMask().confirmed.some(r=>start<=r.end&&end>=r.start)){message('Khoảng này chồng template đã xác nhận; hãy giữ vùng cũ để chấm trước.');picking=null;return;}if(picking.manual)candidates.push({id:`manual:${start}:${end}:${candidates.length}`,start,end,source:'manual',reason:'Người chấm khoanh tay'});else Object.assign(picking,{start,end});picking=null;first=null;message('Đã khoanh vùng. Bấm Xác nhận template hoặc Giữ để chấm.');render();}
+ // Capture on the ancestor before the evidence gutter handler. Manual selection
+ // must never attach evidence as a side effect of choosing its two endpoints.
+ const gutter=document.getElementById('code-panel');gutter.addEventListener('click',choose,true);gutter.addEventListener('keydown',choose,true);
+ document.getElementById('manual-template').disabled=readOnly;
+ document.getElementById('manual-template').onclick=()=>{picking={manual:true};first=null;message('Bấm hai số dòng đầu–cuối để khoanh template.');};
+ function text(parent,value){const p=document.createElement('p');p.textContent=value;parent.append(p);}
+ function advice(aids){data.aids=aids;for(const el of document.querySelectorAll('[data-advice]')){const id=el.dataset.advice;el.replaceChildren();
+  if(id.startsWith('B1-L')&&['B1-L1-0','B1-L2-0','B1-L2-1'].includes(id)){text(el,`Gợi ý: ${aids.duplicates.length} cặp nghi lặp`);for(const p of aids.duplicates)text(el,`${ranges(p.first)} ↔ ${ranges(p.second)}`);}
+  if(id==='B1-LNA-0'){text(el,`Công cụ đếm ${aids.code_lines} dòng code · ${aids.excluded.length} dòng loại`);}
+  if(id==='B2-L1-1')text(el,'Tên trùng tên có sẵn (gợi ý): '+aids.declarations.filter(n=>n.builtin).map(n=>`${n.name} (${n.line})`).join(', '));
+  if(['B2-L1-0','B2-L2-0'].includes(id))text(el,'Tên cần đối chiếu đề (gợi ý): '+aids.short_names.map(n=>`${n.name} (${n.line})`).join(', '));
+  if(['B3-M2','B3-M4'].includes(id)){const count=document.createElement('p');count.dataset.deadCount=id;el.append(count);text(el,`Gợi ý, chưa phải chỗ: ${aids.unused.length} định danh chưa dùng · ${aids.commented_code.length} chú thích giống code`);for(const n of aids.unused)text(el,`${n.name} · dòng ${n.line}`);for(const n of aids.commented_code)text(el,`Dòng ${n.line}: ${n.text}`);}
+  if(['B3-M5','B3-M10'].includes(id))text(el,'Hằng số cần đối chiếu đề, chưa kết luận magic number: '+aids.numbers.map(n=>`${n.value} (${n.line})`).join(', '));
+  if(['B3-M1','B3-M3','B3-M8'].includes(id)){const summary=aids.indentation;if(!summary.known)text(el,'Không xác định được');else if(id==='B3-M1')text(el,`Khối lồng nhau không thụt: ${summary.unindented}/${summary.total} khối. Người chấm tự đánh giá “hầu hết”.`);if(id!=='B3-M1')for(const r of summary[id==='B3-M3'?'depth':'style']){text(el,`Dòng ${r.line}: ${r.message}`);if(id==='B3-M3'){const pre=document.createElement('pre');pre.textContent=r.context.map(l=>`${l.line}: ${l.text}`).join('\n');el.append(pre);}}}
+ }
+ // Gutter diagnostics also come from original-source analysis filtered by mask.
+ document.querySelectorAll('.line-number').forEach(b=>{const n=Number(b.dataset.line);if(excluded(n)){b.classList.remove('indentation-finding');b.querySelector('.finding-marker')?.remove();}});counts();}
+ function counts(){const executable=new Set(data.aids.executable_lines);for(const el of document.querySelectorAll('[data-dead-count]')){const evidence=lines('B3',el.dataset.deadCount);if(evidence===null){el.textContent='Số dòng không hợp lệ';continue;}const groups=[];for(const n of [...new Set(evidence)].sort((a,b)=>a-b)){const last=groups.at(-1);if(last&&!Array.from({length:n-last.at(-1)-1},(_,i)=>last.at(-1)+i+1).some(i=>executable.has(i)))last.push(n);else groups.push([n]);}el.textContent=`Bạn đã gắn: ${groups.length} chỗ`+(groups.length?' · '+groups.map(g=>ranges(g)).join(' / '):'');}}
+ async function refresh(){const current=++revision;message('Đang tính lại gợi ý…');try{const body=new URLSearchParams({csrf_token:form.elements.csrf_token.value,template_mask:JSON.stringify(getMask())});const response=await fetch(data.url,{method:'POST',body});const result=await response.json();if(current!==revision)return;if(!response.ok)throw new Error(result.error||'Không tính được gợi ý');advice(result);message('Đã tính lại gợi ý trên phần ngoài template đã xác nhận.');}catch(e){if(current===revision){document.querySelectorAll('[data-advice]').forEach(el=>{el.textContent='Không xác định được: cần tải lại gợi ý.';});message(e.message);}}}
+ form.addEventListener('template-render',fold);render();advice(data.aids);
+ return {excluded,paint:()=>{fold();counts();}};
+};

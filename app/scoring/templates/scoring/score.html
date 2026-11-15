@@ -50,7 +50,7 @@
 <section class="panel">
   <details id="rubric-drawer" class="rubric-drawer">
     <summary>Trợ giúp · Barem {{ rubric.version }}</summary><button type="button" id="drawer-close">Đóng · Esc</button>
-    <h2>Phím tắt</h2><p>1–4: chọn mức (không tự chuyển); Tab/Shift+Tab: đổi tiêu chí; N: N/A B1 (không tự chuyển); Backspace: bỏ mức; E: Lý do; Enter/Ctrl+Enter: Lưu & tiếp; Ctrl+S: Lưu; ←/→: đổi bài; Z: chưa chấm; D: Code/Đề; W: khoảng trắng; I: thụt lề; ?: trợ giúp; Esc: đóng.</p>
+    <h2>Phím tắt</h2><p>1–4: chọn mức (không tự chuyển); Tab/Shift+Tab: chuyển ô nhập; bấm B1/B2/B3 để đổi tiêu chí; N: N/A B1 (không tự chuyển); Backspace: bỏ mức; E: Lý do; Enter/Ctrl+Enter: Lưu & tiếp; Ctrl+S: Lưu; ←/→: đổi bài; Z: chưa chấm; D: Code/Đề; W: khoảng trắng; I: thụt lề; ?: trợ giúp; Esc: đóng.</p>
     <p>Phím đơn không hoạt động trong ô gõ. Bấm số dòng để gắn/gỡ bằng chứng; Shift + bấm thêm khoảng. Gợi ý thụt lề không tự điền điểm hoặc bằng chứng; người chấm tự quyết định.</p>
     <div>{{ rubric.legend|rubric_md }}</div>
     {% if rubric.global_rules %}<details class="global-rules" open><summary>Quy tắc chung</summary><ol>{% for rule in rubric.global_rules %}<li>{{ rule|rubric_md }}</li>{% endfor %}</ol></details>{% endif %}

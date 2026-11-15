@@ -1,0 +1,10 @@
+{
+  "anchor": "B3.A8",
+  "criterion": "B3",
+  "language": "CPP",
+  "code": "// int helper(){\n//   return 1;\n// }\nint main(){\n return 0;\n}\n",
+  "evidence": [1, 2, 3],
+  "conditions": ["B3-M4"],
+  "expected": "2",
+  "note": "D10: a continuous commented function is one site. Historical B3.A4 remains two sites."
+}

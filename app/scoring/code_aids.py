@@ -120,14 +120,17 @@ def template_lines(code, language):
     return excluded
 
 
-def analyze_code(code, language):
+def analyze_code(code, language, confirmed=None):
     language = language_name(language)
     lines = code.splitlines()
     lexed = tokens(code, language)
     names, warnings = declarations(code, language, lexed)
-    template = template_lines(code, language)
-    count_template = template if "B1_code_lines" in parameters()["template_excluded_from"] else set()
-    dead_template = template if "B3_dead_code" in parameters()["template_excluded_from"] else set()
+    template = template_lines(code, language) if confirmed is None else set(confirmed)
+    count_template = template if confirmed is not None or 'B1_code_lines' in parameters()['template_excluded_from'] else set()
+    dead_template = template if confirmed is not None or 'B3_dead_code' in parameters()['template_excluded_from'] else set()
+    if confirmed is not None:
+        lexed = [row for row in lexed if row[1] not in template]
+        names = [name for name in names if name.line not in template]
     per_line = defaultdict(list)
     for word, line, kind in lexed:
         per_line[line].append((word, kind))
@@ -173,6 +176,7 @@ def analyze_code(code, language):
     dead_lines = sorted({row["line"] for row in unused + comments})
     sites = sum(index == 0 or line > dead_lines[index-1] + 1 for index, line in enumerate(dead_lines))
     return {"language": language, "code_lines": len(included), "included": included, "excluded": excluded,
+            "executable_lines": sorted({line for _, line, _ in tokens(code, language)}),
             "duplicates": duplicates, "declarations": [{**asdict(name), "template": name.line in template} for name in names],
             "unused": unused, "commented_code": comments, "dead_sites": sites,
             "encoding_lines": [n for n, line in enumerate(lines, 1) if re.search(r"\?{2,}", line)], "warnings": warnings}
