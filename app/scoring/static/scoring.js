@@ -208,6 +208,12 @@
     const key=event.key.toLowerCase(), command=event.ctrlKey || event.metaKey;
     if (readOnly && (command && ["s","enter"].includes(key) || ["1","2","3","4","n","backspace","enter","e"].includes(key))) { event.preventDefault(); return; }
     if (command && !event.altKey && ["s","enter"].includes(key)) { event.preventDefault(); submit(key==="s" ? "save" : "next"); return; }
+    if (workbenchMode && key==="enter" && !command) {
+      // Keep native activation of non-submit controls and textarea newlines;
+      // suppress both the global shortcut and implicit form submission.
+      if (!event.target.closest('textarea,[contenteditable]:not([contenteditable=false]),button:not([type=submit]),summary,a[href]')) event.preventDefault();
+      return;
+    }
     if (workbenchMode && event.altKey && ["arrowleft","arrowright"].includes(key)) {event.preventDefault();navigate(document.getElementById((key==='arrowleft'?'previous':'next')+'-link')?.href);return;}
     if (command || event.altKey) return;
     if (key==="tab") return;
