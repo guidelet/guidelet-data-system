@@ -14,6 +14,7 @@ from .scoring.routes import scoring
 from .scoring.rubric_cli import rubric_cli
 from .seeding.seed_loader import seed_cli
 from .warehouse.loader import warehouse_cli
+from .warehouse.normalization_cli import normalize_doubled_lf
 from .warehouse.openr1.cli import check_openr1, load_openr1
 
 log = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.cli.add_command(warehouse_cli)
     warehouse_cli.add_command(load_openr1)
     warehouse_cli.add_command(check_openr1)
+    warehouse_cli.add_command(normalize_doubled_lf)
     app.cli.add_command(evalset_cli)
     evalset_cli.add_command(sample_gold_mixed)
     app.cli.add_command(scoring_cli)

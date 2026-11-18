@@ -1,12 +1,13 @@
 """Identity validation and insert-only PostgreSQL batch persistence."""
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.common.uow import UnitOfWork
 from app.models.types import DataTier, SourcePlatform
 from app.models.warehouse import Learner, Problem, Submission
 from app.warehouse.inputs import WarehouseInputError
+from app.warehouse.normalization import prepare_ingest
 
 
 def source_counts(session):
@@ -28,6 +29,7 @@ def source_counts(session):
 def validate_identities(session, problems, submissions):
     """Check primary and natural keys before the first insert; do not overwrite."""
     with UnitOfWork(session):
+        submissions, _ = prepare_ingest(session, submissions)
         _validate(session, Problem, problems, "sourcePlatform", "sourceId")
         _validate(session, Submission, submissions, "source", "sourceSubmissionId")
         learners = [
@@ -70,6 +72,8 @@ def _validate(session, model, values, platform_field, natural_field):
 def insert_batch(session, problems, submissions):
     """Each batch is atomic; an error rolls back its problems, learners and code."""
     with UnitOfWork(session):
+        session.execute(text("LOCK TABLE submission, normalization_journal IN SHARE ROW EXCLUSIVE MODE"))
+        submissions, journals = prepare_ingest(session, submissions)
         _validate(session, Problem, problems, "sourcePlatform", "sourceId")
         _validate(session, Submission, submissions, "source", "sourceSubmissionId")
         learners = [
@@ -99,6 +103,8 @@ def insert_batch(session, problems, submissions):
                 .values(submissions)
                 .on_conflict_do_nothing(index_elements=[Submission.id])
             )
+            session.add_all(journals)
+            session.flush()
 
 
 def reconcile(session, groups):

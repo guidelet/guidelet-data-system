@@ -27,7 +27,11 @@ class Inspection:
 
     @property
     def suspicious(self) -> bool:
-        return self.even_count > 0 and 5 * self.blank_even_count >= 4 * self.even_count
+        return self.even_count >= 10 and 5 * self.blank_even_count >= 4 * self.even_count
+
+    @property
+    def selection_excluded(self) -> bool:
+        return self.suspicious and self.blank_even_count < self.even_count
 
     @property
     def group(self) -> str:

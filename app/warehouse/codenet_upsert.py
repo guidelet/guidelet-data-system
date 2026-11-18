@@ -2,13 +2,14 @@
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.common.uow import UnitOfWork
 from app.models.types import DataTier, SourcePlatform
 from app.models.warehouse import Learner, Problem, Submission
+from app.warehouse.normalization import prepare_ingest
 
 # Problem source fields may be refreshed by ingestion.
 # Assigned fields, including tier and optimalTime*, are insert-only here.
@@ -59,6 +60,8 @@ def upsert_batch(
         }
 
     with UnitOfWork(session):
+        session.execute(text("LOCK TABLE submission, normalization_journal IN SHARE ROW EXCLUSIVE MODE"))
+        submissions, journals = prepare_ingest(session, submissions)
         existing_problem = session.execute(
             select(
                 Problem.sourcePlatform,
@@ -162,3 +165,5 @@ def upsert_batch(
                     },
                 )
             )
+            session.add_all(journals)
+            session.flush()
