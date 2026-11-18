@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.models.eval import EvalSet
 from app.models.types import SourcePlatform
 from app.models.warehouse import Submission
+from app.warehouse.doubled_newlines import inspect_doubled_lf
 
 
 def candidate_rows(session: Session, problem_ids: list[str] | None) -> list:
@@ -27,6 +28,7 @@ def candidate_rows(session: Session, problem_ids: list[str] | None) -> list:
             Submission.codeSizeBytes,
             Submission.attemptNumber,
             chain.c.chain_length,
+            Submission.code,
         )
         .join(
             chain,
@@ -39,7 +41,7 @@ def candidate_rows(session: Session, problem_ids: list[str] | None) -> list:
         query = query.where(Submission.problemId.in_(problem_ids))
 
     rows = session.execute(query).all()
-    return rows
+    return [row for row in rows if not inspect_doubled_lf(row.code).selection_excluded]
 
 
 def existing_sets(session: Session, identifiers: list[str]) -> list[str]:

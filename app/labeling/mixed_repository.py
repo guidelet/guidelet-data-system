@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.models.eval import EvalSet, EvalSetMember
 from app.models.types import EvalSetRole, Language, SourcePlatform
 from app.models.warehouse import Problem, Submission
+from app.warehouse.doubled_newlines import inspect_doubled_lf
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ def codenet_remaining(session):
             Submission.source,
             Submission.originalLanguage,
             Submission.problemId,
+            Submission.code,
         )
         .join(Submission, Submission.id == EvalSetMember.submissionId)
         .where(
@@ -63,7 +65,7 @@ def codenet_remaining(session):
             row.originalLanguage,
             row.problemId,
         )
-        for row in rows
+        for row in rows if not inspect_doubled_lf(row.code).selection_excluded
     ]
 
 
@@ -104,7 +106,7 @@ def member_round_mismatches(session, eval_set_id):
 
 
 def openr1_rows(session):
-    return session.execute(
+    rows = session.execute(
         select(
             Submission.id,
             Submission.problemId,
@@ -112,6 +114,7 @@ def openr1_rows(session):
             Submission.sourceStatusNorm,
             Submission.codeSizeBytes,
             Problem.externalDifficulty,
+            Submission.code,
         )
         .join(Problem, Problem.id == Submission.problemId)
         .where(
@@ -120,6 +123,7 @@ def openr1_rows(session):
         )
         .order_by(Submission.id)
     ).all()
+    return [row for row in rows if not inspect_doubled_lf(row.code).selection_excluded]
 
 
 def write_new_sets(session, sets, manifests, seed, git_sha, sparse_cells):
