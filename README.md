@@ -31,6 +31,52 @@ sách phân cách bằng dấu phẩy và có thể bỏ qua. Thư mục đầu 
 kind, 10 bài nhiều phát hiện nhất và dòng minh họa. Đây là gợi ý cho người chấm,
 không tự chấm điểm hoặc sửa dữ liệu.
 
+### Xuất bundle cho judge (`judge-bundle-v1`)
+
+Lệnh CLI chỉ đọc DB trong transaction `READ ONLY`, phân trang theo lô khóa
+`(source, sourceSubmissionId)`, cấm ghi vào `/srv` (D7) và xuất kèm
+`<file>.manifest.json` + `<file>.rejected.jsonl`:
+
+```sh
+# Xuất tập hiệu chuẩn / đánh giá (chỉ áp bước 1 doubled-lf-v1; CAL-C-v1 bắt buộc đủ 40 dòng)
+flask warehouse export-judge-bundle --mode measure --eval-set CAL-C-v1 --out _review/cal_c_v1.jsonl
+
+# Xuất toàn bộ Warehouse theo 6 bước lọc J11 (bắt buộc nguồn cờ bước 2)
+flask warehouse export-judge-bundle --mode bulk --out _review/bulk.jsonl --openr1-raw /path/to/openr1/raw --problem-flags /path/to/confirmed_flags.csv [--limit N]
+```
+
+Thứ tự lọc của chế độ `bulk`: (1) `doubled-lf-v1` (loại `selection_excluded` 80–99%,
+sửa `repairable` chưa có `NormalizationJournal`), (2) loại đề interactive / đọc ghi
+file / checker sinh tự động theo nguồn cờ tường minh (`--openr1-raw` và/hoặc
+`--problem-flags`; thiếu cờ cho bất kỳ đề nào sẽ dừng báo lỗi theo E3), (3) giữ
+`CPP`, `JAVA`, `PYTHON` (loại `C`), (4) giữ bài có `<= 400` dòng không trống trên code
+đã sửa LF, (5) khử trùng `code_hash` giữ khóa `(source, source_submission_id)` nhỏ nhất,
+(6) loại mọi bài thuộc tập `GOLD` hoặc `CAL*`.
+
+Mỗi dòng của `<file>` tuân theo schema `judge-bundle-v1` và được sắp theo thứ tự tăng
+dần `(source, source_submission_id)`:
+
+```json
+{
+  "bundle_version": "judge-bundle-v1",
+  "source": "CODENET | CODEFORCES",
+  "source_submission_id": "str",
+  "problem_id": "str",
+  "language": "C | CPP | JAVA | PYTHON",
+  "code": "str (sau doubled-lf-v1 nếu chưa journal)",
+  "code_hash": "sha256:<hex của code.replace('\\r\\n', '\\n') mã hóa UTF-8>",
+  "statement": "str",
+  "template_candidates": [{"start": 1, "end": 5, "reason": "str"}],
+  "eval_sets": ["str"]
+}
+```
+
+Ghi chú: `source` dùng đúng giá trị enum `SourcePlatform` của DB (`CODENET` hoặc
+`CODEFORCES`); chế độ `bulk` chỉ giữ `CPP`/`JAVA`/`PYTHON`, còn chế độ `measure` giữ
+nguyên `originalLanguage` (gồm cả `C` để bảo toàn đủ thành viên tập đã đóng băng).
+`template_candidates` luôn được sinh từ chính `code` xuất ra (không dùng mặt nạ người
+chấm).
+
 Các entrypoint pipeline giữ nguyên, hỗ trợ `python -m` và chạy file trực tiếp:
 
 ```sh
