@@ -31,6 +31,7 @@ def build_batch_query(
             Submission.sourceSubmissionId,
             Submission.problemId,
             Submission.originalLanguage,
+            Submission.sourceStatusNorm,
             Submission.code,
             Problem.statement,
             Problem.sourcePlatform,
@@ -136,6 +137,11 @@ class SqlAlchemyExportRepository:
                     ),
                     eval_set_roles=tuple(
                         item[1] for item in memberships.get(row.id, ())
+                    ),
+                    source_status_norm=(
+                        row.sourceStatusNorm.value
+                        if row.sourceStatusNorm is not None
+                        else None
                     ),
                 )
                 for row in rows

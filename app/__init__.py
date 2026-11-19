@@ -13,7 +13,7 @@ from .scoring.auth import scoring_cli
 from .scoring.routes import scoring
 from .scoring.rubric_cli import rubric_cli
 from .seeding.seed_loader import seed_cli
-from .warehouse.judge_export.cli import export_judge_bundle
+from .warehouse.judge_export.cli import export_judge_bundle, export_testgen_codenet
 from .warehouse.loader import warehouse_cli
 from .warehouse.normalization_cli import normalize_doubled_lf
 from .warehouse.openr1.cli import check_openr1, load_openr1
@@ -38,6 +38,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     warehouse_cli.add_command(check_openr1)
     warehouse_cli.add_command(normalize_doubled_lf)
     warehouse_cli.add_command(export_judge_bundle)
+    warehouse_cli.add_command(export_testgen_codenet)
     app.cli.add_command(evalset_cli)
     evalset_cli.add_command(sample_gold_mixed)
     app.cli.add_command(scoring_cli)

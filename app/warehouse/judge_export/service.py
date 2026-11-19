@@ -134,22 +134,22 @@ class _StreamState:
     previous_key: tuple[str, str] | None = None
 
 
-def _build_pipeline(
+def build_bulk_pipeline(
     repository: ExportRepository,
-    options: ExportOptions,
-    flag_provider: ProblemFlagProvider | None,
-) -> tuple[DoubledLfFilter, FilterPipeline, FlagCoverageReport | None]:
+    *,
+    openr1_raw: Path | None = None,
+    problem_flags: Path | None = None,
+    flag_provider: ProblemFlagProvider | None = None,
+) -> tuple[DoubledLfFilter, FilterPipeline, FlagCoverageReport]:
+    """Construct the shared 6-step J11 bulk filter pipeline without duplicating steps."""
     doubled_lf_filter = DoubledLfFilter()
-    if options.mode == "measure":
-        return doubled_lf_filter, FilterPipeline([doubled_lf_filter]), None
-
     problems = repository.list_problems_in_scope("bulk", None)
     provider = (
         flag_provider
         if flag_provider is not None
         else CompositeProblemFlagProvider(
-            openr1_raw=options.openr1_raw,
-            problem_flags=options.problem_flags,
+            openr1_raw=openr1_raw,
+            problem_flags=problem_flags,
         )
     )
     resolved_flags, flag_report = provider.resolve(problems)
@@ -162,6 +162,23 @@ def _build_pipeline(
         EvalSetExclusionFilter(),
     ]
     return doubled_lf_filter, FilterPipeline(steps), flag_report
+
+
+def _build_pipeline(
+    repository: ExportRepository,
+    options: ExportOptions,
+    flag_provider: ProblemFlagProvider | None,
+) -> tuple[DoubledLfFilter, FilterPipeline, FlagCoverageReport | None]:
+    if options.mode == "measure":
+        doubled_lf_filter = DoubledLfFilter()
+        return doubled_lf_filter, FilterPipeline([doubled_lf_filter]), None
+
+    return build_bulk_pipeline(
+        repository,
+        openr1_raw=options.openr1_raw,
+        problem_flags=options.problem_flags,
+        flag_provider=flag_provider,
+    )
 
 
 def _validate_stream_key(state: _StreamState, record: SubmissionRecord) -> None:

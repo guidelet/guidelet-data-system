@@ -142,6 +142,7 @@ class SubmissionRecord:
     has_doubled_lf_journal: bool
     eval_sets: tuple[str, ...]
     eval_set_roles: tuple[str, ...]
+    source_status_norm: str | None = None
 
 
 @dataclass
