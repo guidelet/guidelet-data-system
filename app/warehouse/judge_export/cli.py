@@ -8,6 +8,7 @@ import click
 from flask.cli import with_appcontext
 
 from app.extensions import db
+from app.warehouse.judge_export.finetune_cli import export_finetune
 from app.warehouse.judge_export.models import ExportError, ExportOptions
 from app.warehouse.judge_export.references_cli import export_references
 from app.warehouse.judge_export.service import run_export
@@ -16,6 +17,7 @@ from app.warehouse.judge_export.testgen_models import TestgenExportOptions
 from app.warehouse.loader import warehouse_cli
 
 warehouse_cli.add_command(export_references)
+warehouse_cli.add_command(export_finetune)
 
 
 @click.command("export-judge-bundle")
