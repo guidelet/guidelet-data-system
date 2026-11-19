@@ -22,6 +22,10 @@ LATEST_RUBRIC = RubricV13.model_validate_json(
 
 def load_rubric(version):
     """No fallback: a historical id must never silently receive current content."""
+    if version == "v1.5":
+        from app.scoring.rubric_v15 import load_v15
+
+        return load_v15()
     if version == "v1.4":
         return LATEST_RUBRIC
     if version == "v1.3":

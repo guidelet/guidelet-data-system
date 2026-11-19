@@ -22,9 +22,11 @@ from .seed import (
     RubricConfig,
     RubricWeight,
 )
+from .template_agreement import TemplateAgreement
 from .warehouse import Learner, Problem, Submission, TestCase, TestResult
 
 __all__ = [
+    "TemplateAgreement",
     "NormalizationJournal",
     "NormalizationScoreSnapshot",
     "ProblemSymbolLookup",

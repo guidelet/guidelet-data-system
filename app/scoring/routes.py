@@ -20,9 +20,12 @@ from flask import (
     url_for,
 )
 from flask.typing import ResponseReturnValue
+from sqlalchemy import select
 from werkzeug.security import check_password_hash
 
 from app.extensions import db
+from app.models.eval import EvalSetMember
+from app.models.template_agreement import TemplateAgreement
 from app.scoring.checklist import preview_checklist
 from app.scoring.checklist_service import checklist_view
 from app.scoring.compact import preview as compact_preview
@@ -35,7 +38,9 @@ from app.scoring.export import (
     export_scores_csv,
     set_is_submitted,
 )
+from app.scoring.hints_v15 import navigation_hints
 from app.scoring.rendering import rubric_markdown, rubric_plain, statement_document
+from app.scoring.rubric_v15 import REPEAT_COUNTS, SOURCE, load_v15, score_version
 from app.scoring.service import (
     RATERS,
     ScoringNotFound,
@@ -59,7 +64,7 @@ from app.scoring.service import (
 )
 from app.scoring.set_policy import is_archived, round_label
 from app.scoring.template_explanations import explain_template
-from app.scoring.template_regions import normalize_mask
+from app.scoring.template_regions import mask_lines, normalize_mask, template_candidates
 
 scoring = Blueprint("scoring", __name__, url_prefix="/score", template_folder="templates")
 scoring.add_app_template_filter(rubric_markdown, "rubric_md")
@@ -245,6 +250,9 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
     current = effective_records(
         db.session, eval_set_id, rater
     ).get(submission_id)
+    version = score_version(current, eval_set_id, rubric_context(current).record_config_id)
+    if version == "v1.5":
+        return _score_v15(eval_set, submission, problem, current, rater, active_round)
     values = saved_form(db.session, current)
     if current is None:
         values["raterExperience"] = previous_experience(db.session, rater)
@@ -345,6 +353,8 @@ def suggest_levels(eval_set_id, submission_id):
 
 @scoring.get("/rubric/<version>")
 def rubric_reference(version: str) -> ResponseReturnValue:
+    if version == "v1.5":
+        return render_template("scoring/rubric_v15_reference.html", source=SOURCE.read_text(encoding="utf-8"))
     try:
         rubric = reference_rubric(version)
     except ScoringNotFound:
@@ -410,3 +420,113 @@ def problem_statement(eval_set_id, submission_id):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+def _score_v15(eval_set, submission, problem, current, rater, active_round):
+    set_id, sid = eval_set.id, submission.id
+    agreement = db.session.get(TemplateAgreement, (set_id, sid))
+    if agreement is None or agreement.confirmed_by is None:
+        if request.method == "POST":
+            abort(409, description="Cần thống nhất template trước khi chấm.")
+        return redirect(url_for("scoring.agree_template", eval_set_id=set_id, submission_id=sid))
+
+    values = saved_form(db.session, current)
+    checklist = current[0].checklist if current else None
+    if checklist:
+        for entry in checklist["criteria"].values():
+            for identifier, evidence in entry["selected"].items():
+                values[identifier] = "on"
+                values[f"{identifier}-lines"] = ",".join(
+                    f"{start}-{end}" for start, end in evidence
+                ) if identifier in REPEAT_COUNTS else ",".join(map(str, evidence))
+        values["B1-5-reason"] = checklist.get("repeat_reason", "")
+    error = None
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action not in ("save", "next"):
+            abort(400)
+        values = request.form.to_dict()
+        try:
+            commit_score(db.session, set_id, sid, rater, values)
+        except ScoringRejected as rejected:
+            error = str(rejected)
+        else:
+            if action == "next":
+                ids = ordered_submission_ids(db.session, set_id, rater, active_round)
+                position = ids.index(sid) + 1
+                if position == len(ids):
+                    return redirect(url_for("scoring.set_detail", eval_set_id=set_id, round=active_round))
+                sid = ids[position]
+            return redirect(url_for("scoring.score_submission", eval_set_id=set_id, submission_id=sid, round=active_round))
+    excluded = mask_lines(agreement.mask)
+    return render_template(
+        "scoring/score_v15.html", eval_set=eval_set, submission=submission, problem=problem,
+        catalog=load_v15()["criteria"], values=values, error=error, repeats=REPEAT_COUNTS,
+        excluded=excluded, active_round=active_round, archived=is_archived(eval_set.id),
+        hints=navigation_hints(submission.code, submission.originalLanguage, excluded),
+    ), (400 if error else 200)
+
+
+@scoring.route("/<eval_set_id>/<submission_id>/template-agreement", methods=["GET", "POST"])
+def agree_template(eval_set_id, submission_id):
+    eval_set = _get_set(eval_set_id)
+    if eval_set_id != "CAL-D-v1" or is_archived(eval_set_id):
+        abort(404)
+    try:
+        subject = score_subject(db.session, eval_set_id, submission_id)
+    except ScoringNotFound:
+        abort(404)
+    submission = subject.submission
+    key = (eval_set_id, submission_id)
+    rater = session["scoring_rater"]
+    error = None
+    if request.method == "POST":
+        # Lock the parent even when no proposal exists yet.
+        db.session.execute(select(EvalSetMember).where(
+            EvalSetMember.evalSetId == eval_set_id,
+            EvalSetMember.submissionId == submission_id,
+        ).with_for_update()).scalar_one()
+    agreement = db.session.get(TemplateAgreement, key)
+    if request.method == "POST":
+        action = request.form.get("action")
+        try:
+            if agreement and agreement.confirmed_by:
+                raise ValueError("Template đã thống nhất.")
+            if action == "propose":
+                ranges = []
+                for part in request.form.get("ranges", "").split(","):
+                    if not part.strip():
+                        continue
+                    start, separator, end = part.strip().partition("-")
+                    ranges.append({"start": int(start), "end": int(end if separator else start), "source": "manual"})
+                mask = normalize_mask({"confirmed": ranges, "kept": []}, len(submission.code.splitlines()))
+                if agreement is None:
+                    agreement = TemplateAgreement(eval_set_id=eval_set_id, submission_id=submission_id)
+                    db.session.add(agreement)
+                agreement.proposed_by = rater
+                agreement.mask = mask
+            elif action == "confirm" and agreement and agreement.proposed_by != rater:
+                if request.form.get("proposal") != _proposal_fingerprint(agreement):
+                    raise ValueError("Đề xuất đã thay đổi. Đọc lại trước khi xác nhận.")
+                agreement.confirmed_by = rater
+            else:
+                raise ValueError("Người xác nhận phải khác người đề xuất.")
+            db.session.commit()
+        except ValueError as rejected:
+            db.session.rollback()
+            error = str(rejected)
+        else:
+            return redirect(url_for("scoring.agree_template", eval_set_id=eval_set_id, submission_id=submission_id))
+    return render_template(
+        "scoring/template_agreement.html", eval_set=eval_set, submission=submission, agreement=agreement,
+        candidates=template_candidates(submission.code, submission.originalLanguage), error=error,
+        excluded=mask_lines(agreement.mask) if agreement else set(),
+        proposal=_proposal_fingerprint(agreement) if agreement else "",
+    ), (400 if error else 200)
+
+
+def _proposal_fingerprint(agreement):
+    import hashlib
+
+    payload = json.dumps([agreement.proposed_by, agreement.mask], sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()
