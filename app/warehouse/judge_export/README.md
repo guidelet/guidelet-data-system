@@ -14,9 +14,9 @@ Cả hai tệp đầu vào phải có danh sách `selection` khác rỗng với 
 Lệnh hợp các đề eval-codegen-v1 đã khớp với các đề CODENET/CODEFORCES
 trong Warehouse, rồi loại các đề eval-hint-v1. Lệnh chỉ đọc PostgreSQL
 và lấy tối đa N bài AC sau lọc xuống dòng, ngôn ngữ, số dòng có nội dung
-và mã băm code. Khi trùng code, bài có cặp nguồn và mã submission nhỏ
-nhất được giữ. Sau lọc, bài có điểm HUMAN so sánh được đứng trước, theo
-trung bình `weightedTotal` giảm dần. Khi hòa hoặc không có điểm, xếp theo
+và mã băm code. Lệnh bỏ trùng hash trước khi xếp hạng và giữ bài có cặp
+`(source, source_submission_id)` nhỏ nhất. Bài có điểm HUMAN so sánh
+được đứng trước, theo trung bình `weightedTotal` giảm dần. Khi hòa hoặc không có điểm, xếp theo
 `(source, source_submission_id)`.
 
 ## Schema references-v1
@@ -41,10 +41,12 @@ Hai snapshot đã khảo sát dùng mã Open-R1 canonical.
 Các dòng được sắp theo mã đề và thứ hạng. File JSONL và
 `<out>.manifest.json` được thay thế nguyên tử từng file. Manifest ghi
 tham số, SHA-256 đầu vào và đầu ra, số đếm qua các bước lọc, độ phủ,
-đề bị loại, đề chưa khớp và quy tắc xếp hạng.
+đề bị loại, đề chưa khớp và quy tắc xếp hạng. `human_scored_submissions`
+đếm số bài qua đủ năm bước lọc và có điểm HUMAN so sánh được, khác null,
+trước khi giới hạn số bài mỗi đề.
 
 Chạy test với PostgreSQL test của repo.
 
 ```bash
-python -m pytest -q -p tests.conftest app/warehouse/judge_export/test_references.py
+python -m pytest -q tests/warehouse/test_references_export.py
 ```

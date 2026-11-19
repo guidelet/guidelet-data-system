@@ -42,7 +42,7 @@ jobs:
       - name: Model khớp migration
         run: flask db check
       - name: Test
-        run: python -m pytest -q
+        run: python -m pytest -v
 
   build:
     runs-on: ubuntu-24.04

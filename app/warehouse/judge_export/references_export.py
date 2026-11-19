@@ -70,8 +70,9 @@ def read_selection(path: Path) -> tuple[list[str], str]:
 
 def _collect(
     repository: ReferencesRepository, scope: ReferenceScope, options: ReferencesOptions
-) -> tuple[dict[str, list[RankedReference]], list[dict[str, object]]]:
+) -> tuple[dict[str, list[RankedReference]], list[dict[str, object]], int]:
     pipeline = reference_pipeline()
+    human_scored_submissions = 0
     ranked: dict[str, list[RankedReference]] = defaultdict(list)
     for batch in repository.reference_batches(
         sorted(scope.output_ids), options.batch_size
@@ -82,6 +83,7 @@ def _collect(
             if pipeline.process(item)[0]:
                 kept.append(item)
         scores = repository.human_scores([item.record.submission_id for item in kept])
+        human_scored_submissions += len(scores)
         for item in kept:
             warehouse_id = item.record.problem_id
             retain_reference(
@@ -91,7 +93,11 @@ def _collect(
                 scores.get(item.record.submission_id),
                 options.per_problem,
             )
-    return ranked, [metric.to_dict() for metric in pipeline.metrics]
+    return (
+        ranked,
+        [metric.to_dict() for metric in pipeline.metrics],
+        human_scored_submissions,
+    )
 
 
 def _coverage(
@@ -170,7 +176,7 @@ def run_references_export(
         repository = ReferencesRepository(session, enforce_read_only=enforce_read_only)
         repository.read_only()
         scope = resolve_scope(repository.list_problems(), codegen, hint)
-        ranked, steps = _collect(repository, scope, options)
+        ranked, steps, human_scored_submissions = _collect(repository, scope, options)
     manifest = {
         "schema_version": "references-v1",
         "git_sha": git_sha,
@@ -188,6 +194,7 @@ def run_references_export(
             "exclude_problems": {"sha256": hint_sha},
         },
         "filter_steps": steps,
+        "human_scored_submissions": human_scored_submissions,
         "problem_coverage": _coverage(scope, ranked, options.per_problem),
         "unmatched_problems": {
             "eval_codegen": scope.unmatched_codegen,

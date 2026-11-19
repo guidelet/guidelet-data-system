@@ -77,6 +77,12 @@ nguyên `originalLanguage` (gồm cả `C` để bảo toàn đủ thành viên 
 `template_candidates` luôn được sinh từ chính `code` xuất ra (không dùng mặt nạ người
 chấm).
 
+### Xuất lời giải tham chiếu cho codegen (`export-references`)
+
+`flask warehouse export-references` xuất tối đa 5 bài AC mỗi đề theo mặc định
+và loại các đề thuộc eval-hint-v1. Lệnh ghi JSONL theo schema `references-v1`
+và manifest. Xem [cách chạy và định dạng đầu ra](app/warehouse/judge_export/README.md).
+
 ### Xuất danh sách đề CodeNet cho testgen (`export-testgen-codenet`)
 
 Lệnh chỉ đọc chạy lại đúng chuỗi 6 bước lọc J11 của `export-judge-bundle --mode bulk`

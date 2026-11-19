@@ -93,6 +93,7 @@ def _seed(session: Session) -> None:
             ("b-average", 0.75, True),
             ("c-tie", 0.5, True),
             ("e-best", 0.625, True),
+            ("j-codenet", None, True),
         ]
     ):
         session.add(
@@ -166,6 +167,7 @@ def test_export_references_db(transaction_connection, tmp_path):
         (7, 6),
         (6, 5),
     ]
+    assert manifest["human_scored_submissions"] == 3
     assert manifest["row_count"] == len(rows)
     assert manifest["sha256"] == hashlib.sha256(out.read_bytes()).hexdigest()
     for key, path in (("eval_codegen", codegen), ("exclude_problems", hint)):
@@ -173,6 +175,45 @@ def test_export_references_db(transaction_connection, tmp_path):
             manifest["inputs"][key]["sha256"]
             == hashlib.sha256(path.read_bytes()).hexdigest()
         )
+
+
+def test_dedup_keeps_lower_submission_key_before_ranking(
+    transaction_connection, tmp_path
+):
+    transaction_connection.execute(
+        text("TRUNCATE problem, submission, learner CASCADE")
+    )
+    codegen = _write_selection(tmp_path / "codegen.json", "1/A")
+    hint = _write_selection(tmp_path / "hint.json", "2/A")
+    out = tmp_path / "refs.jsonl"
+    options = ReferencesOptions(
+        out, codegen, hint, per_problem=1, batch_size=3, git_sha="a" * 40
+    )
+    with Session(
+        bind=transaction_connection, join_transaction_mode="create_savepoint"
+    ) as session:
+        with session.begin():
+            _seed(session)
+            for sub_id in ("c-tie", "d-duplicate"):
+                session.add(
+                    QualityScore(
+                        id=f"dedup-score-{sub_id}",
+                        submissionId=sub_id,
+                        scorerType=ScorerType.HUMAN,
+                        scorerId="dedup-scorer",
+                        rubricConfigId="references-rubric",
+                        weightedTotal=1.0,
+                        comparable=True,
+                    )
+                )
+        assert run_references_export(session, options, enforce_read_only=False) == 2
+
+    rows = [json.loads(line) for line in out.read_bytes().splitlines()]
+    assert [
+        row["source_submission_id"] for row in rows if row["problem_id"] == "1/A"
+    ] == ["c-tie"]
+    manifest = json.loads(out.with_suffix(".jsonl.manifest.json").read_bytes())
+    assert manifest["human_scored_submissions"] == 3
 
 
 def test_reference_repository_enables_read_only(app):
