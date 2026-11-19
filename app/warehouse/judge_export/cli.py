@@ -9,9 +9,13 @@ from flask.cli import with_appcontext
 
 from app.extensions import db
 from app.warehouse.judge_export.models import ExportError, ExportOptions
+from app.warehouse.judge_export.references_cli import export_references
 from app.warehouse.judge_export.service import run_export
 from app.warehouse.judge_export.testgen_export import run_testgen_codenet_export
 from app.warehouse.judge_export.testgen_models import TestgenExportOptions
+from app.warehouse.loader import warehouse_cli
+
+warehouse_cli.add_command(export_references)
 
 
 @click.command("export-judge-bundle")
