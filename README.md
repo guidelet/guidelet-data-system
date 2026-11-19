@@ -77,6 +77,34 @@ nguyên `originalLanguage` (gồm cả `C` để bảo toàn đủ thành viên 
 `template_candidates` luôn được sinh từ chính `code` xuất ra (không dùng mặt nạ người
 chấm).
 
+### Xuất danh sách đề CodeNet cho testgen (`export-testgen-codenet`)
+
+Lệnh chỉ đọc chạy lại đúng chuỗi 6 bước lọc J11 của `export-judge-bundle --mode bulk`
+qua `FilterPipeline` dùng chung, giữ các đề `source = CODENET` còn ít nhất 1 bài nộp
+(tối đa 12 đề; không xuất đề `CODEFORCES`) và ghi 4 file vào `--out-dir` (cấm `/srv`):
+
+```sh
+flask warehouse export-testgen-codenet \
+  --out-dir _review/testgen-codenet \
+  --codenet-problem-list /path/to/codenet/problem_list.parquet \
+  --problem-flags /path/to/confirmed_flags.csv \
+  [--openr1-raw /path/to/openr1/raw]
+```
+
+Các file đầu ra trong `--out-dir`:
+1. `testgen_batch.json`: body gửi `POST /v1/batches` gồm khóa duy nhất `problems` (`[{"problem_id": "pNNNNN", "statement": "..."}]`, không có `options`), bỏ tiền tố `codenet-`, giữ nguyên `Problem.statement` sau khi kiểm đủ ≥ 80 ký tự (sau strip) và có cả mục Input lẫn Output, sắp tăng dần theo `problem_id`.
+2. `testgen_batch_trial.json`: cùng schema nhưng chọn đúng **5 đề thử** theo `level_so_bo` trong `seeds/selected_problems.csv` (`L1 ×2`, `L2 ×1`, `L3 ×2`, chọn theo `problem_id` tăng dần trong mỗi mức; thiếu mức nào sẽ dừng báo lỗi, không tự bù).
+3. `testgen_problems.csv` (UTF-8), các cột:
+   - `problem_id`: mã đề dạng `pNNNNN` (đã bỏ `codenet-`).
+   - `warehouse_problem_id`: khóa `Problem.id` trong Warehouse (`codenet-pNNNNN`).
+   - `course`, `level_so_bo`: lấy từ `seeds/selected_problems.csv`.
+   - `time_limit`, `memory_limit`: giữ nguyên giá trị thô từ `problem_list.parquet` (không quy đổi đơn vị; theo đặc tả Project CodeNet `problem_list.csv`, `time_limit` theo đơn vị nguồn/ms và `memory_limit` theo KB).
+   - `ac_count`: số bài nộp có `sourceStatusNorm = AC` **tính trên tập bài nộp còn lại sau 6 bước J11**.
+   - `wa_count`: số bài nộp có `sourceStatusNorm = WA` **tính trên tập bài nộp còn lại sau 6 bước J11**.
+   - `submissions_after_j11`: tổng số bài nộp của đề đó còn lại sau J11.
+   - `trial`: `true` nếu đề thuộc 5 đề thử trong `testgen_batch_trial.json`, ngược lại `false`.
+4. `testgen_manifest.json`: `git_sha`, thời điểm UTC, tham số, `sha256` của 3 file xuất và file nguồn, số bài nộp vào/ra và số đề CodeNet còn ≥ 1 bài ở từng bước J11, danh sách đề bị loại hết bài ở mỗi bước, quy tắc chọn đề thử và ghi chú J5.
+
 Các entrypoint pipeline giữ nguyên, hỗ trợ `python -m` và chạy file trực tiếp:
 
 ```sh
