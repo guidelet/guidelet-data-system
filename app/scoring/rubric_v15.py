@@ -1,5 +1,6 @@
 """The v1.5 step catalog and its ordered scoring rules."""
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -11,6 +12,7 @@ BLOCKERS = {
     "B2": ("1 tên không mang thông tin", "che tên có sẵn", "1 chỗ biểu thức khó đọc"),
     "B3": ("magic number", "lỗi nhỏ lặp lại"),
 }
+MIN_LINES = {"B2-1", "B2-2", "B2-3", "B2-5", "B3-5", "B3-block-1"}
 REPEAT_COUNTS = {"B1-2": (3, None), "B1-4": (2, 2), "B1-5": (2, None)}
 
 
@@ -68,6 +70,8 @@ def validated_level(criterion, selected, catalog, line_count, excluded=frozenset
     conditions = {condition["id"]: condition for condition in catalog[criterion]}
     if not isinstance(selected, dict) or selected.keys() - conditions.keys():
         raise ValueError("Điều kiện v1.5 không hợp lệ.")
+    if not selected:
+        raise ValueError(f"{criterion}: cần ít nhất một lựa chọn.")
     for identifier, lines in selected.items():
         if identifier in REPEAT_COUNTS:
             lines = repeat_evidence(identifier, lines, line_count, excluded)
@@ -75,6 +79,8 @@ def validated_level(criterion, selected, catalog, line_count, excluded=frozenset
             raise ValueError(f"{identifier}: dòng bằng chứng không hợp lệ.")
         if conditions[identifier]["evidence_required"] and not lines:
             raise ValueError(f"{identifier}: cần dòng bằng chứng.")
+        if identifier in MIN_LINES and len(set(lines)) < 2:
+            raise ValueError(f"{identifier}: cần ít nhất hai dòng khác nhau.")
     if criterion == "B1" and "B1-1" in selected:
         if any(conditions[key]["evidence_required"] for key in selected):
             raise ValueError("B1: N/A không đi cùng lỗi cấu trúc.")
@@ -96,44 +102,46 @@ def load_v15():
     }
 
 
-def score_version(current, eval_set_id, default):
+def score_version(current, config, default):
     if current:
         return current[1].rubricConfigId
-    return "v1.5" if eval_set_id == "CAL-D-v1" else default
+    return config.rubric_id if config else default
 
 
-def prepare_v15(form, code, mask):
-    from app.scoring.template_regions import mask_lines
+def prepare_v15(form, code, mask, language):
+    from app.scoring.template_regions import dead_sites, mask_lines
 
     rubric = load_v15()
     catalog = rubric["criteria"]
     excluded = mask_lines(mask)
     count = len(code.splitlines())
     prepared = dict(form)
+    try:
+        payload = json.loads(form.get("checklist", ""))
+        if payload["schema_version"] != 5 or not isinstance(payload["criteria"], dict) or set(payload["criteria"]) != set(catalog):
+            raise ValueError
+        entries = payload["criteria"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError("Checklist v1.5 không hợp lệ.") from exc
     selected_by_criterion = {}
-    for criterion, conditions in catalog.items():
-        selected = {}
-        evidence = set()
-        for condition in conditions:
-            identifier = condition["id"]
-            if form.get(identifier) != "on":
-                continue
-            raw = str(form.get(f"{identifier}-lines", "")).strip()
-            ranges = []
-            for entry in raw.split(",") if raw else ():
-                match = re.fullmatch(r"\s*([0-9]{1,8})(?:\s*(?:-|\.\.)\s*([0-9]{1,8}))?\s*", entry)
-                if match is None:
-                    raise ValueError(f"{identifier}: nhập dòng hoặc khoảng dòng phân cách bằng dấu phẩy.")
-                start, end = int(match[1]), int(match[2] or match[1])
-                if not 1 <= start <= end <= count:
-                    raise ValueError(f"{identifier}: khoảng dòng không hợp lệ.")
-                ranges.append([start, end])
-            lines = sorted({n for a, b in ranges for n in range(a, b + 1)})
-            selected[identifier] = ranges if identifier in REPEAT_COUNTS else lines
-            evidence.update(lines)
-        if "B1-5" in selected and not str(form.get("B1-5-reason", "")).strip():
-            raise ValueError("B1: cần ghi lý do đoạn lặp không gộp được.")
+    reason = ""
+    for criterion in catalog:
+        entry = entries[criterion]
+        if not isinstance(entry, dict):
+            raise ValueError("Điều kiện v1.5 không hợp lệ.")
+        selected = entry.get("selected")
         level = validated_level(criterion, selected, catalog, count, excluded)
+        evidence = set()
+        for identifier, lines in selected.items():
+            if identifier in REPEAT_COUNTS:
+                lines = repeat_evidence(identifier, lines, count, excluded)
+            evidence.update(lines)
+        if criterion == "B3" and "B3-2" in selected and len(dead_sites(code, language, selected["B3-2"])) < 2:
+            raise ValueError("B3: bằng chứng code chết phải có ít nhất hai chỗ.")
+        if "B1-5" in selected:
+            reason = payload.get("repeat_reason", "")
+            if not isinstance(reason, str) or not reason.strip():
+                raise ValueError("B1: cần ghi lý do đoạn lặp không gộp được.")
         prepared[f"{criterion}_level"] = "NOT_APPLICABLE_BY_RUBRIC" if level == "N/A" else level
         prepared[f"{criterion}_evidence"] = ",".join(map(str, sorted(evidence)))
         selected_by_criterion[criterion] = {"selected": selected, "level": level}
@@ -142,6 +150,26 @@ def prepare_v15(form, code, mask):
         "version": "v1.5",
         "rubric_source_sha256": rubric["source_sha256"],
         "criteria": selected_by_criterion,
-        "repeat_reason": str(form.get("B1-5-reason", "")).strip() if "B1-5" in selected_by_criterion["B1"]["selected"] else "",
+        "repeat_reason": reason.strip(),
         "template_mask": mask,
     }
+
+
+def workbench_catalog(render):
+    result = {}
+    for key, conditions in load_v15()["criteria"].items():
+        levels = {}
+        for condition in conditions:
+            level = condition["level"]
+            identifier = condition["id"]
+            row = {
+                **condition, "html": [render(condition["text"])], "tag": "",
+                "clean": not condition["evidence_required"], "repeat": REPEAT_COUNTS.get(identifier),
+                "min_lines": 2 if identifier in MIN_LINES else 1,
+                "extra": "merge_reason" if identifier == "B1-5" else None,
+            }
+            levels.setdefault(level, []).append(row)
+        result[key] = {"title": {"B1": "Cấu trúc", "B2": "Đặt tên", "B3": "Trình bày"}[key],
+                       "scope": {"scored": [], "not_scored": []},
+                       "levels": [{"id": level, "conditions": rows} for level, rows in levels.items()]}
+    return result

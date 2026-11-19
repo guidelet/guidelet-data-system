@@ -50,3 +50,11 @@ def test_hints_skip_template_and_group_equivalent_numbers():
     excluded = navigation_hints("list = 1000000007\na = 1e9+7", "PYTHON", {1})
     assert not excluded["B2"]
     assert not any("Hằng số" in row["label"] for row in excluded["B3"])
+
+@pytest.mark.parametrize("language", ["C", "CPP", "JAVA"])
+@pytest.mark.parametrize("head", ["for (int i = 0; i < n; i++)", "for (i = 0, j = n; i < j; i++, j--)"])
+def test_for_header_excluded_but_body_and_while_count(language, head):
+    assert not hard_expressions(head + " {}", language)
+    assert not hard_expressions("if (ready) " + head + " {}", language)
+    assert ("K5", 1) in hard_expressions(head + " a[i++] = x;", language)
+    assert ("K5", 1) in hard_expressions("while (t--) {}", language)

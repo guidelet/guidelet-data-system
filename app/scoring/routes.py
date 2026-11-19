@@ -25,7 +25,7 @@ from werkzeug.security import check_password_hash
 
 from app.extensions import db
 from app.models.eval import EvalSetMember
-from app.models.template_agreement import TemplateAgreement
+from app.models.template_agreement import EvalSetScoringConfig, TemplateAgreement
 from app.scoring.checklist import preview_checklist
 from app.scoring.checklist_service import checklist_view
 from app.scoring.compact import preview as compact_preview
@@ -40,7 +40,12 @@ from app.scoring.export import (
 )
 from app.scoring.hints_v15 import navigation_hints
 from app.scoring.rendering import rubric_markdown, rubric_plain, statement_document
-from app.scoring.rubric_v15 import REPEAT_COUNTS, SOURCE, load_v15, score_version
+from app.scoring.rubric_v15 import (
+    REPEAT_COUNTS,
+    SOURCE,
+    score_version,
+    workbench_catalog,
+)
 from app.scoring.service import (
     RATERS,
     ScoringNotFound,
@@ -250,9 +255,10 @@ def score_submission(eval_set_id: str, submission_id: str) -> ResponseReturnValu
     current = effective_records(
         db.session, eval_set_id, rater
     ).get(submission_id)
-    version = score_version(current, eval_set_id, rubric_context(current).record_config_id)
+    config = db.session.get(EvalSetScoringConfig, eval_set_id)
+    version = score_version(current, config, rubric_context(current).record_config_id)
     if version == "v1.5":
-        return _score_v15(eval_set, submission, problem, current, rater, active_round)
+        return _score_v15(eval_set, submission, problem, current, rater, active_round, config)
     values = saved_form(db.session, current)
     if current is None:
         values["raterExperience"] = previous_experience(db.session, rater)
@@ -422,24 +428,15 @@ def problem_statement(eval_set_id, submission_id):
     return response
 
 
-def _score_v15(eval_set, submission, problem, current, rater, active_round):
+def _score_v15(eval_set, submission, problem, current, rater, active_round, config):
     set_id, sid = eval_set.id, submission.id
     agreement = db.session.get(TemplateAgreement, (set_id, sid))
-    if agreement is None or agreement.confirmed_by is None:
+    if config and config.require_template_agreement and (agreement is None or agreement.confirmed_by is None):
         if request.method == "POST":
             abort(409, description="Cần thống nhất template trước khi chấm.")
         return redirect(url_for("scoring.agree_template", eval_set_id=set_id, submission_id=sid))
 
     values = saved_form(db.session, current)
-    checklist = current[0].checklist if current else None
-    if checklist:
-        for entry in checklist["criteria"].values():
-            for identifier, evidence in entry["selected"].items():
-                values[identifier] = "on"
-                values[f"{identifier}-lines"] = ",".join(
-                    f"{start}-{end}" for start, end in evidence
-                ) if identifier in REPEAT_COUNTS else ",".join(map(str, evidence))
-        values["B1-5-reason"] = checklist.get("repeat_reason", "")
     error = None
     if request.method == "POST":
         action = request.form.get("action")
@@ -458,19 +455,49 @@ def _score_v15(eval_set, submission, problem, current, rater, active_round):
                     return redirect(url_for("scoring.set_detail", eval_set_id=set_id, round=active_round))
                 sid = ids[position]
             return redirect(url_for("scoring.score_submission", eval_set_id=set_id, submission_id=sid, round=active_round))
-    excluded = mask_lines(agreement.mask)
+    mask = agreement.mask if agreement and agreement.confirmed_by else {"confirmed": [], "kept": []}
+    try:
+        payload = json.loads(values.get("checklist", "{}"))
+        entries = payload["criteria"] if payload.get("schema_version") == 5 else {}
+        if not isinstance(entries, dict):
+            entries = {}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        entries = {}
+        payload = {}
+    conditions = {}
+    for criterion, entry in entries.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("selected"), dict):
+            continue
+        selection = entry["selected"]
+        conditions[criterion] = {
+            "conditions": list(selection),
+            "evidence": {key: lines for key, lines in selection.items() if key not in REPEAT_COUNTS},
+            "copies": {key: lines for key, lines in selection.items() if key in REPEAT_COUNTS},
+            "extras": {"B1-5": {"merge_reason": payload.get("repeat_reason", "")}} if criterion == "B1" else {},
+        }
+    view = checklist_view(db.session, submission, problem, "v1.4", {"checklist": json.dumps({"template_mask": mask})})
+    view.aids.update(
+        template_candidates=[],
+        v15_hints=navigation_hints(submission.code, submission.originalLanguage, mask_lines(mask)),
+    )
     return render_template(
-        "scoring/score_v15.html", eval_set=eval_set, submission=submission, problem=problem,
-        catalog=load_v15()["criteria"], values=values, error=error, repeats=REPEAT_COUNTS,
-        excluded=excluded, active_round=active_round, archived=is_archived(eval_set.id),
-        hints=navigation_hints(submission.code, submission.originalLanguage, excluded),
+        "scoring/score_workbench.html", eval_set=eval_set, submission=submission, problem=problem,
+        workbench_version="v1.5", condition_catalog=workbench_catalog(rubric_markdown), conditions_data=conditions,
+        values=values, error=error, active_round=active_round, archived=is_archived(set_id),
+        submitted=current is not None and current[0].submittedAt is not None,
+        navigation=scoring_navigation(db.session, set_id, sid, rater, active_round), round_label=round_label(eval_set),
+        checklist_view=view, highlighted=highlighted_code(submission.code, submission.originalLanguage),
+        hints=indentation_hints(submission.code, submission.originalLanguage),
+        line_numbers=range(1, submission.code.count("\n") + 2),
+        highlight_css=FORMATTER.get_style_defs([".source-code", ".workbench-lines"]),
     ), (400 if error else 200)
 
 
 @scoring.route("/<eval_set_id>/<submission_id>/template-agreement", methods=["GET", "POST"])
 def agree_template(eval_set_id, submission_id):
     eval_set = _get_set(eval_set_id)
-    if eval_set_id != "CAL-D-v1" or is_archived(eval_set_id):
+    config = db.session.get(EvalSetScoringConfig, eval_set_id)
+    if not config or config.rubric_id != "v1.5" or not config.require_template_agreement or is_archived(eval_set_id):
         abort(404)
     try:
         subject = score_subject(db.session, eval_set_id, submission_id)

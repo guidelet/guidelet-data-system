@@ -57,7 +57,8 @@ window.ScoringWorkbenchSource = function({form,state,catalog,targets,active,ids,
     box.append(element('b','',kind==='confirmed'?`Template đã loại khỏi B1, B2, B3 · dòng ${c.start}–${c.end} · ${c.end-c.start+1} dòng`:kind==='kept'?`Đã giữ để chấm · dòng ${c.start}–${c.end}`:`Nghi template · dòng ${c.start}–${c.end} · ${c.end-c.start+1} dòng`));
     if(kind==='confirmed'){
       const key=`${c.start}:${c.end}`;
-      box.append(button(expanded.has(key)?'Thu gọn':'Mở xem',()=>{expanded.has(key)?expanded.delete(key):expanded.add(key);render();}),button('Hủy xác nhận',()=>{candidateFor(c);changeMask({...getMask(),confirmed:getMask().confirmed.filter(r=>r!==c)});},true));
+      box.append(button(expanded.has(key)?'Thu gọn':'Mở xem',()=>{expanded.has(key)?expanded.delete(key):expanded.add(key);render();}));
+      if(!data.locked)box.append(button('Hủy xác nhận',()=>{candidateFor(c);changeMask({...getMask(),confirmed:getMask().confirmed.filter(r=>r!==c)});},true));
     }else if(kind==='kept')box.append(button('Xem lại',()=>{changeMask({...getMask(),kept:getMask().kept.filter(id=>id!==c.id)});},true));
     else{
       const why=button('Vì sao nghi?',()=>{whyOpen.has(c.id)?whyOpen.delete(c.id):whyOpen.add(c.id);if(!c.explanation)fetchExplanation(c);render();});why.setAttribute('aria-expanded',String(whyOpen.has(c.id)));
@@ -128,7 +129,7 @@ window.ScoringWorkbenchSource = function({form,state,catalog,targets,active,ids,
     else if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();choose(+number.dataset.line,event);}
   });
   document.getElementById('manual-template').onclick=()=>marking?endMark():beginMark();document.getElementById('template-cancel').onclick=endMark;
-  document.getElementById('manual-template').disabled=readOnly;
+  document.getElementById('manual-template').disabled=readOnly||data.locked===true;
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&marking){event.preventDefault();event.stopImmediatePropagation();endMark();}},true);
   document.addEventListener('keydown',event=>{if(event.key==='F6'){event.preventDefault();event.stopImmediatePropagation();if(event.target.closest('.source-column')){const panel=form.querySelector('.criterion.active');(panel.querySelector('[data-target][aria-pressed=true]')||panel.querySelector('[data-condition-tick]')).focus();}else setRoving(roving,true);}},true);
   document.getElementById('indentation-toggle').addEventListener('click',()=>scroll.classList.toggle('hints-hidden',document.getElementById('indentation-toggle').getAttribute('aria-pressed')==='false'));
@@ -149,7 +150,8 @@ window.ScoringWorkbenchSource = function({form,state,catalog,targets,active,ids,
   }
   function advice(){
     for(const k of ['B1','B2','B3']){const holder=document.querySelector(`[data-hints=${k}]`),detail=document.querySelector(`[data-hint-detail=${k}]`);holder.replaceChildren();detail.replaceChildren();
-      hintGroups(k).forEach((hint,i)=>{const b=button(`Công cụ: ${hint.name}`,()=>{if(!hint.positions.length)return;const key=`${k}:${i}`,position=((hintPositions[key]??-1)+1)%hint.positions.length;hintPositions[key]=position;jump(hint.positions[position]);
+      const groups=data.locked&&aids.v15_hints[k]?aids.v15_hints[k].map(hint=>({name:hint.label,positions:[hint.line],items:[]})):hintGroups(k);
+      groups.forEach((hint,i)=>{const b=button(`Công cụ: ${hint.name}`,()=>{if(!hint.positions.length)return;const key=`${k}:${i}`,position=((hintPositions[key]??-1)+1)%hint.positions.length;hintPositions[key]=position;jump(hint.positions[position]);
         detail.replaceChildren(element('p','',`Gợi ý ${position+1}/${hint.positions.length}: dòng ${hint.positions[position]}. Chỉ điều hướng, không gắn bằng chứng.`));
         for(const item of hint.items){const p=element('p','',item.text+' · ');item.lines.forEach(n=>p.append(lineLink(n)));detail.append(p);if(item.context){const pre=element('pre');for(const line of item.context){pre.append(lineLink(line.line),document.createTextNode(': '+line.text+'\n'));}detail.append(pre);}}
       });b.disabled=!hint.positions.length;holder.append(b);});

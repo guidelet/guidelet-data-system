@@ -3,7 +3,7 @@
 <nav class="criterion-steps" role="tablist" aria-label="Tiêu chí">{% for key in ['B1','B2','B3'] %}<button type="button" role="tab" id="tab-{{ key }}" aria-controls="conditions-{{ key }}" data-step="{{ key }}"><b>{{ key }}</b><span class="step-status">○ Chưa chấm</span></button>{% endfor %}</nav>
 <form method="post" id="score-form">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="checklist" id="checklist-json" value="{{ values.get('checklist','') }}">
-<script type="application/json" id="conditions-data">{{ {'criteria':conditions_data,'catalog':condition_catalog,'line_count':submission.code.splitlines()|length,'version':'v1.4'}|tojson }}</script>
+<script type="application/json" id="conditions-data">{{ {'criteria':conditions_data,'catalog':condition_catalog,'line_count':submission.code.splitlines()|length,'version':version}|tojson }}</script>
 <noscript><p>Cần bật JavaScript để chấm theo điều kiện.</p></noscript>
 <div class="workbench-score-scroll">
 <p id="conditions-notice" role="status" aria-live="polite"></p>
@@ -21,7 +21,7 @@
 {% if level.not_when %}<div class="condition-not" hidden>{{ level.not_when_preamble|rubric_md }}{% for note in level.not_when %}<div>{{ note|rubric_md }}</div>{% endfor %}</div>{% endif %}
 </div></section>{% endfor %}
 <div class="clean-fold" hidden><span></span> <button type="button" data-show-clean>Hiện lại</button></div>
-<section class="unmatched"><label><input type="checkbox" data-unmatched> Không điều kiện nào khớp với bài</label><div class="unmatched-fields" hidden><p>Chọn mức và ghi Barem chưa bao phủ.</p><div class="unmatched-levels">{% for level in ['1','2','3','4','N/A'] if key == 'B1' or level != 'N/A' %}<label><input type="radio" name="{{ key }}_unmatched_level" value="{{ level }}">{{ level }}</label>{% endfor %}</div><button type="button" data-target="unmatched" class="evidence-target">Gắn dòng vào đây</button><label>Dòng bằng chứng<input type="text" data-unmatched-lines></label></div></section>
+<section class="unmatched"{% if version == "v1.5" %} hidden{% endif %}><label><input type="checkbox" data-unmatched> Không điều kiện nào khớp với bài</label><div class="unmatched-fields" hidden><p>Chọn mức và ghi Barem chưa bao phủ.</p><div class="unmatched-levels">{% for level in ['1','2','3','4','N/A'] if key == 'B1' or level != 'N/A' %}<label><input type="radio" name="{{ key }}_unmatched_level" value="{{ level }}">{{ level }}</label>{% endfor %}</div><button type="button" data-target="unmatched" class="evidence-target">Gắn dòng vào đây</button><label>Dòng bằng chứng<input type="text" data-unmatched-lines></label></div></section>
 <div class="condition-footer"><span class="criterion-error" role="status"></span><div class="evidence-chips" hidden></div><input type="hidden" name="{{ key }}_evidence"><input type="hidden" name="{{ key }}_level"></div>
 </details>{% endfor %}
 <details id="other-information"><summary>Thông tin khác</summary><label>Kinh nghiệm lập trình<input type="text" name="raterExperience" value="{{ values.get('raterExperience','') }}"></label></details>

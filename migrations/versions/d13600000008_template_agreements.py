@@ -11,6 +11,12 @@ depends_on = None
 
 def upgrade():
     op.create_table(
+        "eval_set_scoring_config",
+        sa.Column("eval_set_id", sa.Text(), sa.ForeignKey("eval_set.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("rubric_id", sa.Text(), sa.ForeignKey("rubric_config.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("require_template_agreement", sa.Boolean(), nullable=False),
+    )
+    op.create_table(
         "template_agreement",
         sa.Column("eval_set_id", sa.Text(), primary_key=True),
         sa.Column("submission_id", sa.Text(), primary_key=True),
@@ -34,3 +40,4 @@ def downgrade():
     if op.get_bind().scalar(sa.text("SELECT count(*) FROM template_agreement")):
         raise RuntimeError("Template agreements exist")
     op.drop_table("template_agreement")
+    op.drop_table("eval_set_scoring_config")

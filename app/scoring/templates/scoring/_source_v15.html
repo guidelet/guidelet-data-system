@@ -1,9 +1,0 @@
-<div class="code-wrap panel">
-<table class="code">
-{% for line in submission.code.splitlines() %}
-<tr id="source-{{ loop.index }}"{% if loop.index in excluded %} class="template-line" style="background:#eceeed"{% endif %}>
-<td class="number">{{ loop.index }}</td><td><pre>{{ line }}</pre></td>
-</tr>
-{% endfor %}
-</table>
-</div>

@@ -70,13 +70,22 @@ def native_expressions(lexed):
             if word == "=" and "(" in words[:index] and ")" in words[index + 1:]:
                 if words[0] == "while" and "getchar" in words and "EOF" in words:
                     continue
-                if words[:1] == ["for"] and ";" not in words[:index]:
-                    continue
                 if words[:1] in (["if"], ["while"], ["return"], ["("]) or "=" in words[:index]:
                     result.add(("K5", parts[index][1]))
 
     depth = 0
-    for word, line, _ in lexed:
+    skipped_for_depth = 0
+    iterator = iter(enumerate(lexed))
+    for index, (word, line, _) in iterator:
+        if skipped_for_depth:
+            skipped_for_depth += (word == "(") - (word == ")")
+            continue
+        if word == "for" and index + 1 < len(lexed) and lexed[index + 1][0] == "(":
+            next(iterator)
+            skipped_for_depth = 1
+            examine(statement)
+            statement = []
+            continue
         if word in {";", "{", "}"} and not depth:
             examine(statement)
             statement = []

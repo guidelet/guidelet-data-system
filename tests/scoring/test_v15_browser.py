@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import os
 import subprocess
@@ -8,8 +10,10 @@ import pytest
 from werkzeug.serving import make_server
 
 from app.models.eval import EvalSet, EvalSetMember
+from app.models.template_agreement import EvalSetScoringConfig
 from app.models.types import EvalSetRole, Language
 from app.models.warehouse import Submission
+from app.scoring.export import export_scores_csv
 from app.scoring.rubric_seed import RubricSeedOptions, seed_rubric
 from app.scoring.service import effective_records
 
@@ -23,10 +27,11 @@ def test_template_agreement_and_save_each_language(web):
     seed_rubric(web.session, RubricSeedOptions(ROOT / "seeds", version="v1.5"))
     first = web.session.get(Submission, web.identifiers[0])
     old_set = web.session.get(EvalSet, web.set_id)
-    set_id = "CAL-D-v1"
+    set_id = "rubric-v15-browser"
     web.session.add(EvalSet(id=set_id, role=EvalSetRole.CALD, parentSetId=old_set.parentSetId,
                            randomSeed=1, scriptGitSha="test", manifest={}))
     web.session.flush()
+    web.session.add(EvalSetScoringConfig(eval_set_id=set_id, rubric_id="v1.5", require_template_agreement=True))
     programs = {
         Language.C: "// shared helper\nint getchar = 7;\nint main(void) { return getchar + 7; }",
         Language.CPP: "// shared helper\nint max = 7;\nint main() { return max + 7; }",
@@ -52,7 +57,7 @@ def test_template_agreement_and_save_each_language(web):
         result = subprocess.run(
             [os.environ["SCORING_BROWSER_NODE"], str(ROOT / "tests/scoring/browser/v15.cjs")],
             env={**os.environ, "SCORING_TEST_URL": f"http://127.0.0.1:{server.server_port}",
-                 "SCORING_TEST_IDS": json.dumps(ids),
+                 "SCORING_TEST_IDS": json.dumps(ids), "SCORING_TEST_SET": set_id,
                  "SCORING_TEST_OUT": str(ROOT / "_review/scoring-rubric-v15/screenshots")},
             capture_output=True, text=True, timeout=150,
         )
@@ -63,6 +68,11 @@ def test_template_agreement_and_save_each_language(web):
             assert quality.rubricConfigId == "v1.5"
             assert record.checklist["criteria"]["B2"]["level"] == "3"
             assert record.checklist["template_mask"]["confirmed"][0]["start"] == 1
+        exported = export_scores_csv(web.session, set_id, "hau", "hau").decode("utf-8-sig")
+        for row in csv.DictReader(io.StringIO(exported)):
+            assert json.loads(row["conditions_B2"]) == ["B2-block-2"]
+            assert json.loads(row["condition_lines_B2"]) == {"B2-block-2": [2]}
+            assert json.loads(row["condition_lines_B1"]) == {"B1-4": [[2, 2], [3, 3]]}
     finally:
         server.shutdown()
         worker.join(timeout=5)

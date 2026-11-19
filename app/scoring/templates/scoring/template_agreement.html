@@ -4,7 +4,16 @@
 <h1>Thống nhất template</h1>
 {% if error %}<p role="alert" class="error">{{ error }}</p>{% endif %}
 <div class="grid">
-{% include 'scoring/_source_v15.html' %}
+<div class="code-wrap panel">
+<table class="code">
+{% for line in submission.code.splitlines() %}
+<tr id="source-{{ loop.index }}"{% if loop.index in excluded %} class="template-line" style="background:#eceeed"{% endif %}>
+<td class="number">{{ loop.index }}</td><td><pre>{{ line }}</pre></td>
+</tr>
+{% endfor %}
+</table>
+</div>
+
 <section class="panel">
 {% if agreement %}
 <p>Người khoanh {{ agreement.proposed_by }}.</p>
