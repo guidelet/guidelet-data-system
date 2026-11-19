@@ -388,5 +388,7 @@ def test_cli_export_testgen_codenet_read_only_and_help(
         args=["warehouse", "export-testgen-codenet", "--help"]
     )
     assert help_res.exit_code == 0
+    normalized_help = " ".join(help_res.output.split())
     for token in ("--out-dir", "--codenet-problem-list", "--problem-flags", "READ ONLY"):
-        assert token in help_res.output
+        assert token in normalized_help
+
