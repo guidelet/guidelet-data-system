@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import os
 import re
@@ -7,6 +9,7 @@ from threading import Thread
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import text
 from werkzeug.serving import make_server
 
 from app.models.eval import CalibrationProposal, EvalSet, EvalSetMember
@@ -17,6 +20,7 @@ from app.scoring import calibration_review as review
 from app.scoring.calibration_review import alternatives, population
 from app.scoring.export import ExportForbidden, export_scores_csv
 from app.scoring.rubric_seed import RubricSeedOptions, seed_rubric
+from app.scoring.service import commit_score, own_records
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ("SCORING_BROWSER_NODE", "SCORING_BROWSER_PLAYWRIGHT", "SCORING_BROWSER_EXECUTABLE")
@@ -105,8 +109,34 @@ def test_browser_review_swap_create_and_open_agreement(web, proposal):
         assert all(item["approved_by"] == "hau" for item in created.manifest["members"])
         config = web.session.get(EvalSetScoringConfig, target)
         assert config.rubric_id == "v1.5" and config.require_template_agreement
+        [(practice, quality)] = own_records(web.session, target, "hau")
+        checks = web.session.scalars(text("""
+            SELECT conname FROM pg_constraint
+            WHERE conrelid = 'calibration_record'::regclass AND contype = 'c' AND convalidated
+        """)).all()
+        assert {"ck_calibration_record_phase", "ck_calibration_record_measurement_number",
+                "ck_calibration_record_phase_measurement"} <= set(checks)
+        assert practice.phase == "SMOKE" and practice.measurementNumber is None
+        assert practice.checklist["schema_version"] == 5 and quality.rubricConfigId == "v1.5"
         with pytest.raises(ExportForbidden):
             export_scores_csv(web.session, target, "hau", "hau")
+        cald = "CAL-D-v1"
+        web.session.add(EvalSet(id=cald, role=EvalSetRole.CALD, parentSetId=created.parentSetId,
+                                randomSeed=1, scriptGitSha="test", manifest={}))
+        web.session.flush()
+        # Use even the same submission and scorer to prove export is scoped to the set.
+        item = web.session.get(EvalSetMember, (target, quality.submissionId))
+        web.session.add(EvalSetMember(evalSetId=cald, submissionId=quality.submissionId,
+                                      langGroup=item.langGroup, statusGroup=item.statusGroup,
+                                      codeSizeTercile=item.codeSizeTercile, errorPosition=item.errorPosition))
+        web.session.add(EvalSetScoringConfig(eval_set_id=cald, rubric_id="v1.5", require_template_agreement=False))
+        web.session.commit()
+        measured = commit_score(web.session, cald, quality.submissionId, "hau",
+                                {"checklist": json.dumps(practice.checklist)})
+        data = export_scores_csv(web.session, cald, "hau", "hau").decode("utf-8-sig")
+        [row] = list(csv.DictReader(io.StringIO(data)))
+        assert row["recordId"] == measured.id and row["recordId"] != practice.id
+        assert (row["evalSet"], row["phase"], row["measurementNumber"]) == (cald, "CAL-D", "4")
     finally:
         server.shutdown()
         worker.join(timeout=5)

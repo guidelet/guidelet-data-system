@@ -41,6 +41,28 @@ async function main() {
     await page.waitForURL("**/template-agreement");
     await page.getByRole("heading", { name: "Thống nhất template" }).waitFor();
     await page.screenshot({ path: join(output, "template-agreement.png") });
+    const agreement = page.url();
+    await page.getByRole("button", { name: "Gửi đề xuất" }).click();
+    const other = await browser.newPage();
+    await other.goto(base + "/score/login");
+    await other.locator("[name=username]").fill("khoi");
+    await other.locator("[name=password]").fill("test-khoi");
+    await other.locator("button[type=submit]").click();
+    await other.goto(agreement);
+    await other.getByRole("button", { name: "Xác nhận đề xuất" }).click();
+    await other.getByText("Đã thống nhất với khoi.").waitFor();
+    await page.goto(agreement.replace(/\/template-agreement$/, ""));
+    for (const [criterion, condition] of [["B1", "B1-8"], ["B2", "B2-7"], ["B3", "B3-7"]]) {
+      await page.locator("#tab-" + criterion).click();
+      await page.locator("#" + condition).check();
+    }
+    const [saved] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === "POST" && response.url().includes("edge-")),
+      page.getByRole("button", { name: "Lưu", exact: true }).click(),
+    ]);
+    assert.equal(saved.status(), 302);
+    await page.getByText("Đủ điều kiện lưu.").waitFor();
+    await page.screenshot({ path: join(output, "score-saved.png") });
   } finally {
     await browser.close();
   }
