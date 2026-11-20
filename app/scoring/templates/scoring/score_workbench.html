@@ -23,6 +23,7 @@
     <button type="button" id="indentation-toggle" aria-pressed="true">Thụt lề ({{ hints.count }}) <kbd>I</kbd></button>
     <button type="button" id="all-evidence-toggle" aria-pressed="false">Xem bằng chứng mọi tiêu chí</button>
     <button type="button" id="manual-template"{% if version == "v1.5" %} hidden{% endif %} aria-pressed="false">Khoanh template</button>
+    {% if show_template_agreement %}<a href="{{ url_for('scoring.agree_template', eval_set_id=eval_set.id, submission_id=submission.id) }}">Thống nhất template</a>{% endif %}
     <a target="_blank" rel="noopener" href="{{ url_for('scoring.original_code',eval_set_id=eval_set.id,submission_id=submission.id) }}">Gốc ↗</a>
     <span id="condition-target" role="status">Chưa chọn đích gắn dòng</span>
   </div>

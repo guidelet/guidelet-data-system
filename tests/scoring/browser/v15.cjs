@@ -26,12 +26,36 @@ async function main() {
       await hau.goto(score);
       await hau.waitForURL(score + "/template-agreement");
       await hau.locator("#ranges").fill("1");
-      await hau.getByRole("button", { name: "Gửi đề xuất" }).click();
-      assert.equal(await hau.getByRole("button", { name: "Xác nhận đề xuất" }).count(), 0);
-      await khoi.goto(score);
-      await khoi.getByRole("button", { name: "Xác nhận đề xuất" }).click();
-      await khoi.getByText("Đã thống nhất với khoi.").waitFor();
-      await khoi.screenshot({ path: join(output, language + "-template.png") });
+      const single = process.env.SCORING_TEST_MODE === "single";
+      if (single) {
+        const confirm = hau.getByRole("button", { name: "Xác nhận template" });
+        const reopen = hau.getByRole("button", { name: "Mở lại template" });
+        await confirm.click();
+        await hau.getByText("Đã thống nhất với hau.").waitFor();
+        await reopen.click();
+        await confirm.waitFor();
+        await khoi.goto(score);
+        await khoi.waitForURL(score + "/template-agreement");
+        assert.equal(await khoi.getByRole("button", { name: "Xác nhận template" }).count(), 0);
+        await confirm.click();
+        await hau.getByText("Đã thống nhất với hau.").waitFor();
+        await khoi.goto(score);
+        await khoi.waitForURL(score);
+        const sharedMask = khoi.locator("#code-view .template-band.confirmed");
+        await sharedMask.waitFor();
+        assert.equal(await sharedMask.evaluate(band => getComputedStyle(band).backgroundColor), "rgb(236, 238, 237)");
+        assert.equal(await khoi.getByRole("button", { name: "Hủy xác nhận" }).count(), 0);
+        await khoi.screenshot({ path: join(output, language + "-shared-mask.png") });
+        await khoi.goto(score + "/template-agreement");
+        assert.equal(await khoi.getByRole("button", { name: "Mở lại template" }).count(), 0);
+      } else {
+        await hau.getByRole("button", { name: "Gửi đề xuất" }).click();
+        assert.equal(await hau.getByRole("button", { name: "Xác nhận đề xuất" }).count(), 0);
+        await khoi.goto(score);
+        await khoi.getByRole("button", { name: "Xác nhận đề xuất" }).click();
+        await khoi.getByText("Đã thống nhất với khoi.").waitFor();
+        await khoi.screenshot({ path: join(output, language + "-template.png") });
+      }
       await hau.goto(score);
       await hau.locator("#tab-B1").click();
       await hau.locator("#B1-4").check();
@@ -79,6 +103,10 @@ async function main() {
       assert.equal(await defect.isChecked(), true);
       await hau.locator('#code-view .template-band').waitFor();
       await hau.screenshot({ path: join(output, language + "-score.png") });
+      if (single) {
+        await hau.goto(score + "/template-agreement");
+        assert.equal(await hau.getByRole("button", { name: "Mở lại template" }).count(), 0);
+      }
     }
   } finally {
     await browser.close();

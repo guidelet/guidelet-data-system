@@ -20,7 +20,16 @@
 <p>{{ agreement.mask.confirmed|map(attribute='start')|list|length }} vùng đã khoanh.</p>
 {% if agreement.confirmed_by %}
 <p>Đã thống nhất với {{ agreement.confirmed_by }}.</p>
+{% if agreement.confirmed_at %}<p><time datetime="{{ agreement.confirmed_at.isoformat() }}">{{ agreement.confirmed_at.strftime('%d/%m/%Y %H:%M %Z') }}</time></p>{% endif %}
 <a href="{{ url_for('scoring.score_submission', eval_set_id=eval_set.id, submission_id=submission.id) }}">Mở màn chấm</a>
+{% if can_reopen %}
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button name="action" value="reopen">Mở lại template</button>
+</form>
+{% endif %}
+{% elif single %}
+{% if agreement.agreement_mode == 'single' and current_rater != agreement.proposed_by %}<p>{{ agreement.proposed_by }} đang sửa lại template.</p>{% endif %}
 {% elif agreement.proposed_by != current_rater %}
 <form method="post">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -31,7 +40,7 @@
 <p>Đang chờ người chấm còn lại xác nhận.</p>
 {% endif %}
 {% endif %}
-{% if not agreement or not agreement.confirmed_by %}
+{% if not agreement or (not agreement.confirmed_by and (not single or agreement.agreement_mode != 'single' or agreement.proposed_by == current_rater)) %}
 <h2>Công cụ đề xuất</h2>
 <ul>{% for candidate in candidates %}
 <li><a href="#source-{{ candidate.start }}">{{ candidate.start }}–{{ candidate.end }}</a> · {{ candidate.reason }}</li>
@@ -40,7 +49,7 @@
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <label for="ranges">Các khoảng dòng, ví dụ 1-6, 20-25. Để trống nếu bài không có template.</label>
 <input id="ranges" type="text" name="ranges" value="{% if agreement %}{% for region in agreement.mask.confirmed %}{{ region.start }}-{{ region.end }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
-<button name="action" value="propose">Gửi đề xuất</button>
+{% if single %}<button name="action" value="confirm_single">Xác nhận template</button>{% else %}<button name="action" value="propose">Gửi đề xuất</button>{% endif %}
 </form>
 {% endif %}
 </section>
