@@ -87,6 +87,7 @@ class EvalSetRole(enum.Enum):
     CALB = "CALB"
     CALC = "CALC"
     CALD = "CALD"
+    CALIBRATION = "CALIBRATION"
 
 
 class TestKind(enum.Enum):

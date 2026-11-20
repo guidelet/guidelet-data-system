@@ -69,3 +69,13 @@ class EvalSetMember(db.Model):
             "\"errorPosition\" IN ('T1','T2','T3','UNSTABLE')", name="error_position"
         ),
     )
+
+
+class CalibrationProposal(db.Model):
+    __tablename__ = "calibration_proposal"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    target_set_id: Mapped[str] = mapped_column(Text, unique=True)
+    gold_set_id: Mapped[str] = mapped_column(ForeignKey("eval_set.id", ondelete="RESTRICT"))
+    created_set_id: Mapped[str | None] = mapped_column(ForeignKey("eval_set.id", ondelete="RESTRICT"))
+    plan: Mapped[dict] = mapped_column(JSONB)
+    review: Mapped[dict] = mapped_column(JSONB)
