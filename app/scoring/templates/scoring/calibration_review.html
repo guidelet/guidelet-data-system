@@ -1,0 +1,85 @@
+{% extends "scoring/base.html" %}
+{% block title %}Duyệt bộ hiệu chỉnh{% endblock %}
+{% block content %}
+<style>
+{{ source_css }}
+.review-status { display:flex;gap:1rem;align-items:center;flex-wrap:wrap }
+.review-table { overflow-x:auto }
+.review-alt { margin:.65rem 0; padding:.65rem; border:1px solid #d5dce5 }
+.source-code { tab-size:4; overflow:auto; margin:0; }
+</style>
+<h1>Duyệt bộ hiệu chỉnh · {{ proposal.target_set_id }}</h1>
+<p>Seed {{ proposal.plan.seed }} · {{ proposal.gold_set_id }} ngoài mọi {{ proposal.plan.filters.excluded_set_prefix }}*</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<div class="review-status">
+{% if proposal.created_set_id %}
+<p role="status">Đã tạo bộ · đề xuất đã khóa.</p>
+<a href="{{ url_for('scoring.set_detail', eval_set_id=proposal.created_set_id) }}">Mở bộ hiệu chỉnh</a>
+{% else %}
+<p role="status">Chờ duyệt · {{ proposal.review["items"]|selectattr('approved_by')|list|length }}/8 bài đã duyệt</p>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button name="action" value="create" {% if not ready %}disabled{% endif %}>Tạo bộ hiệu chỉnh</button></form>
+{% endif %}
+</div>
+<div class="panel review-table">
+<table>
+<caption>Độ phủ bài đã chọn</caption>
+<thead><tr><th>Ngôn ngữ</th><th>AC</th><th>Không AC</th></tr></thead>
+<tbody>{% for language in proposal.plan.filters.languages %}<tr><th>{{ 'C++' if language == 'CPP' else language }}</th><td>{{ coverage.get((language, true), 0) }}</td><td>{{ coverage.get((language, false), 0) }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% if selected %}
+<section class="panel" id="preview">
+<h2>{{ selected.id }}</h2>
+<div class="grid"><div class="code-wrap"><pre class="source-code">{{ preview }}</pre></div><iframe title="Đề bài" sandbox="allow-scripts" srcdoc="{{ statement }}"></iframe></div>
+</section>
+{% endif %}
+<section class="panel review-table">
+<table>
+<caption>Danh sách đề xuất</caption>
+<thead><tr><th>Bài và đề</th><th>Nguồn</th><th>Ngôn ngữ</th><th>Kết quả</th><th>Dòng code</th><th>Lý do</th><th>Duyệt bài</th></tr></thead>
+<tbody>
+{% for row in rows %}
+{% set slot = loop.index0 %}
+<tr data-slot="{{ slot }}">
+<td><a href="{{ url_for('scoring.calibration_review', proposal_id=proposal.id, submission=row.id) }}#preview">{{ row.id }}</a><br>{{ row.problem.title }}</td>
+<td>{{ row.item.cell[0] }}</td><td>{{ 'C++' if row.item.cell[1] == 'CPP' else row.item.cell[1] }}</td>
+<td>{{ 'AC' if row.item.cell[2] else 'Không AC' }}</td>
+<td>{{ row.code_lines }}</td><td>{{ row.item.reason }}</td>
+<td>
+{% if row.item.approved_by %}<p>Đã duyệt · {{ row.item.approved_by }}</p>{% endif %}
+{% if not row.eligible and not proposal.created_set_id %}<p>Bài đã ra khỏi quần thể hiện tại.</p>{% endif %}
+{% if not proposal.created_set_id %}
+{% if not row.item.approved_by and row.eligible %}
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="slot" value="{{ slot }}">
+<input type="hidden" name="submission_id" value="{{ row.id }}">
+<button name="action" value="approve">Duyệt</button>
+</form>
+{% endif %}
+<a href="{{ url_for('scoring.calibration_review', proposal_id=proposal.id, swap=slot) }}#swap-{{ slot }}">Đổi bài</a>
+{% if request.args.get('swap') == slot|string %}
+<div id="swap-{{ slot }}">
+{% if 0 < row.candidates|length < 3 %}<p>Chỉ còn {{ row.candidates|length }} bài thay thế cùng ô.</p>{% endif %}
+{% for candidate, title in row.candidates %}
+<div class="review-alt">
+<a href="{{ url_for('scoring.calibration_review', proposal_id=proposal.id, swap=slot, submission=candidate) }}#preview">{{ candidate }} · {{ title }}</a>
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="slot" value="{{ slot }}">
+<input type="hidden" name="submission_id" value="{{ row.id }}">
+<input type="hidden" name="replacement" value="{{ candidate }}">
+<button name="action" value="replace">Chọn bài này</button>
+</form>
+</div>
+{% else %}<p>Hết bài thay thế cùng ô.</p>{% endfor %}
+</div>
+{% endif %}
+{% endif %}
+</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</section>
+{% endblock %}

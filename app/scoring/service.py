@@ -49,6 +49,7 @@ ROLE_PHASE = {
     EvalSetRole.CALD: ("CAL-D", 4),
     EvalSetRole.GOLD: ("GOLD", None),
     EvalSetRole.CAL0: ("SMOKE", None),
+    EvalSetRole.CALIBRATION: ("SMOKE", None),
 }
 
 

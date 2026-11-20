@@ -33,6 +33,9 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit">Nộp tập</button>
   </form>{% endif %}
+  {% if eval_set.role.value == 'CALIBRATION' %}
+  <p>Bộ hiệu chỉnh · ngoài phép đo đồng thuận.</p>
+  {% else %}
   <p>
     <a href="{{ url_for('scoring.export', eval_set_id=eval_set.id, rater_id=current_rater) }}">Tải CSV của tôi</a>
   </p>
@@ -40,5 +43,6 @@
     <a href="{{ url_for('scoring.export', eval_set_id=eval_set.id, rater_id=other_rater) }}">Tải CSV của {{ other_rater }}</a>
     — chỉ mở khi cả hai đã nộp tập.
   </p>
+  {% endif %}
 </div>
 {% endblock %}

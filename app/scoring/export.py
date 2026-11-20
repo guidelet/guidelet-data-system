@@ -93,6 +93,9 @@ def compact_evidence(lines: Iterable[int]) -> str:
 def export_scores_csv(session: Session, eval_set_id: str, rater_id: str, viewer_id: str) -> bytes:
     validate_rater(rater_id)
     validate_rater(viewer_id)
+    eval_set = ScoringRepository(session).eval_set(eval_set_id)
+    if eval_set is not None and eval_set.role == EvalSetRole.CALIBRATION:
+        raise ExportForbidden("Bộ hiệu chỉnh không xuất vào CSV đo đồng thuận.")
     if rater_id != viewer_id and not all(
         set_is_submitted(session, eval_set_id, name)
         for name in ("hau", "khoi")
@@ -109,8 +112,6 @@ def export_scores_csv(session: Session, eval_set_id: str, rater_id: str, viewer_
     )
     writer = csv.DictWriter(output, fieldnames=CSV_COLUMNS + (V15_COLUMNS if has_v15 else ()))
     writer.writeheader()
-    eval_set = ScoringRepository(session).eval_set(eval_set_id)
-
     for record, quality in records:
         submission = ScoringRepository(session).submission(quality.submissionId)
         member = ScoringRepository(session).member(eval_set_id, quality.submissionId)
