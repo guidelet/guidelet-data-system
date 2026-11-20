@@ -30,8 +30,9 @@ def audit_rubric(session):
 def seed_rubric(session, options):
     version = options.version
     rubric = load_rubric(version)
-    configs = [r for r in csv_rows(options.directory / "rubric_config.csv") if r["id"] == version]
-    weights = [r for r in csv_rows(options.directory / "rubric_weight.csv") if r["rubricConfigId"] == version]
+    suffix = "_v1.5" if version == "v1.5" else ""
+    configs = [r for r in csv_rows(options.directory / f"rubric_config{suffix}.csv") if r["id"] == version]
+    weights = [r for r in csv_rows(options.directory / f"rubric_weight{suffix}.csv") if r["rubricConfigId"] == version]
     if len(configs) != 1 or Counter(r["criterionId"] for r in weights) != Counter({k: 1 for k in ("B1", "B2", "B3", "B4")}):
         raise ValueError(f"Expected one {version} configuration and exactly four weights")
     config = {**configs[0], "levelCount": int(configs[0]["levelCount"])}
@@ -46,9 +47,9 @@ def seed_rubric(session, options):
     with UnitOfWork(session, mode="request"):
         repository = RubricRepository(session)
         repository.lock_seed()
-        before = repository.snapshot(include_details=version == 'v1.4')
+        before = repository.snapshot(include_details=version in ('v1.4', 'v1.5'))
         repository.add_version(config, weights, references)
-        after = repository.snapshot(include_details=version == 'v1.4')
+        after = repository.snapshot(include_details=version in ('v1.4', 'v1.5'))
         for table in before:
             if Counter(before[table]) - Counter(after[table]):
                 raise ValueError(f"Legacy {table} rows changed; refusing commit")

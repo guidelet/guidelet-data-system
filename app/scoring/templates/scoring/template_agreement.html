@@ -1,0 +1,48 @@
+{% extends "scoring/base.html" %}
+{% block content %}
+<a href="{{ url_for('scoring.set_detail', eval_set_id=eval_set.id) }}">{{ eval_set.id }}</a>
+<h1>Thống nhất template</h1>
+{% if error %}<p role="alert" class="error">{{ error }}</p>{% endif %}
+<div class="grid">
+<div class="code-wrap panel">
+<table class="code">
+{% for line in submission.code.splitlines() %}
+<tr id="source-{{ loop.index }}"{% if loop.index in excluded %} class="template-line" style="background:#eceeed"{% endif %}>
+<td class="number">{{ loop.index }}</td><td><pre>{{ line }}</pre></td>
+</tr>
+{% endfor %}
+</table>
+</div>
+
+<section class="panel">
+{% if agreement %}
+<p>Người khoanh {{ agreement.proposed_by }}.</p>
+<p>{{ agreement.mask.confirmed|map(attribute='start')|list|length }} vùng đã khoanh.</p>
+{% if agreement.confirmed_by %}
+<p>Đã thống nhất với {{ agreement.confirmed_by }}.</p>
+<a href="{{ url_for('scoring.score_submission', eval_set_id=eval_set.id, submission_id=submission.id) }}">Mở màn chấm</a>
+{% elif agreement.proposed_by != current_rater %}
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="proposal" value="{{ proposal }}">
+<button name="action" value="confirm">Xác nhận đề xuất</button>
+</form>
+{% else %}
+<p>Đang chờ người chấm còn lại xác nhận.</p>
+{% endif %}
+{% endif %}
+{% if not agreement or not agreement.confirmed_by %}
+<h2>Công cụ đề xuất</h2>
+<ul>{% for candidate in candidates %}
+<li><a href="#source-{{ candidate.start }}">{{ candidate.start }}–{{ candidate.end }}</a> · {{ candidate.reason }}</li>
+{% else %}<li>Không tìm thấy vùng đề xuất.</li>{% endfor %}</ul>
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label for="ranges">Các khoảng dòng, ví dụ 1-6, 20-25. Để trống nếu bài không có template.</label>
+<input id="ranges" type="text" name="ranges" value="{% if agreement %}{% for region in agreement.mask.confirmed %}{{ region.start }}-{{ region.end }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+<button name="action" value="propose">Gửi đề xuất</button>
+</form>
+{% endif %}
+</section>
+</div>
+{% endblock %}
