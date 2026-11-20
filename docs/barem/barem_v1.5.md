@@ -175,12 +175,12 @@ Cũng **không tính:** dòng đọc input như `list(map(int, input().split()))
 
 ## Phụ lục: ký hiệu trong đề CodeNet (tra khi chấm B2)
 
-Bảng chưa đối chiếu lại với đề gốc (đã giao kiểm). Đề Codeforces: xem trực tiếp trên màn chấm.
+Đã đối chiếu với đề gốc ngày 20/11/2026. Đề Codeforces: xem trực tiếp trên màn chấm.
 
 | Đề | Tên đề | Ký hiệu |
 |---|---|---|
 | p02257 | Prime Numbers | `N` |
-| p02258 | Maximum Profit | `n`, `R`, `R_t` |
+| p02258 | Maximum Profit | `n`, `R_t` (code thường đặt `R` cho mảng R_t) |
 | p02268 | Search II | `n`, `S`, `q`, `T`, `C` |
 | p02269 | Dictionary | `n`, `str`, `insert`, `find` |
 | p02393 | Sorting Three Numbers | Không đặt tên |
