@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import secrets
+from datetime import UTC, datetime
 from hmac import compare_digest
 
 from flask import (
@@ -24,8 +25,9 @@ from sqlalchemy import select
 from werkzeug.security import check_password_hash
 
 from app.extensions import db
-from app.models.eval import EvalSetMember
+from app.models.label import QualityScore
 from app.models.template_agreement import EvalSetScoringConfig, TemplateAgreement
+from app.models.warehouse import Submission
 from app.scoring.checklist import preview_checklist
 from app.scoring.checklist_service import checklist_view
 from app.scoring.compact import preview as compact_preview
@@ -483,6 +485,7 @@ def _score_v15(eval_set, submission, problem, current, rater, active_round, conf
     return render_template(
         "scoring/score_workbench.html", eval_set=eval_set, submission=submission, problem=problem,
         workbench_version="v1.5", condition_catalog=workbench_catalog(rubric_markdown), conditions_data=conditions,
+        show_template_agreement=bool(config and config.require_template_agreement),
         values=values, error=error, active_round=active_round, archived=is_archived(set_id),
         submitted=current is not None and current[0].submittedAt is not None,
         navigation=scoring_navigation(db.session, set_id, sid, rater, active_round), round_label=round_label(eval_set),
@@ -507,19 +510,28 @@ def agree_template(eval_set_id, submission_id):
     key = (eval_set_id, submission_id)
     rater = session["scoring_rater"]
     error = None
+    single = config.template_agreement_mode == "single"
     if request.method == "POST":
-        # Lock the parent even when no proposal exists yet.
-        db.session.execute(select(EvalSetMember).where(
-            EvalSetMember.evalSetId == eval_set_id,
-            EvalSetMember.submissionId == submission_id,
+        # Scoring uses the same lock before reading the agreed mask.
+        db.session.execute(select(Submission.id).where(
+            Submission.id == submission_id,
         ).with_for_update()).scalar_one()
-    agreement = db.session.get(TemplateAgreement, key)
+    agreement = db.session.get(TemplateAgreement, key, populate_existing=True)
     if request.method == "POST":
         action = request.form.get("action")
         try:
-            if agreement and agreement.confirmed_by:
+            if action == "reopen" and single and agreement and agreement.confirmed_by == rater:
+                if _has_submission_scores(submission_id):
+                    raise ValueError("Bài đã có bản ghi chấm, không thể mở lại template.")
+                agreement.proposed_by = rater
+                agreement.confirmed_by = None
+                agreement.confirmed_at = None
+                agreement.agreement_mode = "single"
+            elif agreement and agreement.confirmed_by:
                 raise ValueError("Template đã thống nhất.")
-            if action == "propose":
+            elif (single and action == "confirm_single") or (not single and action == "propose"):
+                if single and agreement and agreement.agreement_mode == "single" and agreement.proposed_by != rater:
+                    raise ValueError("Chỉ người đã mở lại template mới được sửa.")
                 ranges = []
                 for part in request.form.get("ranges", "").split(","):
                     if not part.strip():
@@ -532,10 +544,16 @@ def agree_template(eval_set_id, submission_id):
                     db.session.add(agreement)
                 agreement.proposed_by = rater
                 agreement.mask = mask
-            elif action == "confirm" and agreement and agreement.proposed_by != rater:
+                agreement.agreement_mode = "single" if single else "dual"
+                if single:
+                    agreement.confirmed_by = rater
+                    agreement.confirmed_at = datetime.now(UTC)
+            elif not single and action == "confirm" and agreement and agreement.proposed_by != rater:
                 if request.form.get("proposal") != _proposal_fingerprint(agreement):
                     raise ValueError("Đề xuất đã thay đổi. Đọc lại trước khi xác nhận.")
                 agreement.confirmed_by = rater
+                agreement.agreement_mode = "dual"
+                agreement.confirmed_at = datetime.now(UTC)
             else:
                 raise ValueError("Người xác nhận phải khác người đề xuất.")
             db.session.commit()
@@ -549,7 +567,15 @@ def agree_template(eval_set_id, submission_id):
         candidates=template_candidates(submission.code, submission.originalLanguage), error=error,
         excluded=mask_lines(agreement.mask) if agreement else set(),
         proposal=_proposal_fingerprint(agreement) if agreement else "",
+        single=single,
+        can_reopen=bool(single and agreement and agreement.confirmed_by == rater and not _has_submission_scores(submission_id)),
     ), (400 if error else 200)
+
+
+def _has_submission_scores(submission_id):
+    return db.session.scalar(select(select(QualityScore.id).where(
+        QualityScore.submissionId == submission_id,
+    ).exists()))
 
 
 def _proposal_fingerprint(agreement):

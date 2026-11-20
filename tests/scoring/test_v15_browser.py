@@ -10,7 +10,7 @@ import pytest
 from werkzeug.serving import make_server
 
 from app.models.eval import EvalSet, EvalSetMember
-from app.models.template_agreement import EvalSetScoringConfig
+from app.models.template_agreement import EvalSetScoringConfig, TemplateAgreement
 from app.models.types import EvalSetRole, Language
 from app.models.warehouse import Submission
 from app.scoring.export import export_scores_csv
@@ -23,7 +23,8 @@ RUNTIME = ("SCORING_BROWSER_NODE", "SCORING_BROWSER_PLAYWRIGHT", "SCORING_BROWSE
 
 @pytest.mark.browser
 @pytest.mark.skipif(not all(os.environ.get(key) for key in RUNTIME), reason="Chromium runtime not configured")
-def test_template_agreement_and_save_each_language(web):
+@pytest.mark.parametrize("mode", ["dual", "single"])
+def test_template_agreement_and_save_each_language(web, mode):
     seed_rubric(web.session, RubricSeedOptions(ROOT / "seeds", version="v1.5"))
     first = web.session.get(Submission, web.identifiers[0])
     old_set = web.session.get(EvalSet, web.set_id)
@@ -31,7 +32,8 @@ def test_template_agreement_and_save_each_language(web):
     web.session.add(EvalSet(id=set_id, role=EvalSetRole.CALD, parentSetId=old_set.parentSetId,
                            randomSeed=1, scriptGitSha="test", manifest={}))
     web.session.flush()
-    web.session.add(EvalSetScoringConfig(eval_set_id=set_id, rubric_id="v1.5", require_template_agreement=True))
+    web.session.add(EvalSetScoringConfig(eval_set_id=set_id, rubric_id="v1.5", require_template_agreement=True,
+                                       **({"template_agreement_mode": mode} if mode == "single" else {})))
     programs = {
         Language.C: "// shared helper\nint getchar = 7;\nint main(void) { return getchar + 7; }",
         Language.CPP: "// shared helper\nint max = 7;\nint main() { return max + 7; }",
@@ -58,12 +60,19 @@ def test_template_agreement_and_save_each_language(web):
             [os.environ["SCORING_BROWSER_NODE"], str(ROOT / "tests/scoring/browser/v15.cjs")],
             env={**os.environ, "SCORING_TEST_URL": f"http://127.0.0.1:{server.server_port}",
                  "SCORING_TEST_IDS": json.dumps(ids), "SCORING_TEST_SET": set_id,
-                 "SCORING_TEST_OUT": str(ROOT / "_review/scoring-rubric-v15/screenshots")},
+                 "SCORING_TEST_MODE": mode,
+                 "SCORING_TEST_OUT": str(ROOT / "_review/template-single-confirm" / mode)},
             capture_output=True, text=True, timeout=150,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         records = effective_records(web.session, set_id, "hau")
         assert set(records) == set(ids.values())
+        for identifier in ids.values():
+            agreement = web.session.get(TemplateAgreement, (set_id, identifier))
+            assert agreement.agreement_mode == mode
+            assert agreement.proposed_by == "hau"
+            assert agreement.confirmed_by == ("hau" if mode == "single" else "khoi")
+            assert agreement.confirmed_at is not None
         for record, quality in records.values():
             assert quality.rubricConfigId == "v1.5"
             assert record.checklist["criteria"]["B2"]["level"] == "3"

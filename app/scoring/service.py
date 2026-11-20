@@ -8,6 +8,7 @@ import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.common.uow import UnitOfWork
@@ -20,6 +21,7 @@ from app.models.eval import EvalSet
 from app.models.label import CriterionScore, EvidenceLine, QualityScore
 from app.models.template_agreement import EvalSetScoringConfig, TemplateAgreement
 from app.models.types import EvalSetRole, NaReason, ScorerType
+from app.models.warehouse import Submission
 from app.scoring.checklist import build_checklist
 from app.scoring.compact import prepare_score, uses_compact
 from app.scoring.conditions import prepare_score as prepare_conditions
@@ -285,7 +287,10 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
         if eval_set is None or member is None:
             raise ScoringRejected("Bài không thuộc tập chấm.")
 
-        submission = ScoringRepository(session).submission(submission_id)
+        # Share the lock with template reopening, including scores in other sets.
+        submission = session.scalars(select(Submission).where(
+            Submission.id == submission_id
+        ).with_for_update()).one()
         current = effective_records(
             session, eval_set_id, rater_id
         ).get(submission_id)
@@ -293,7 +298,7 @@ def save_score(session: Session, eval_set_id: str, submission_id: str, rater_id:
         rubric_version = score_version(current, scoring_config, rubric_context(current).record_config_id)
         checklist = None
         if rubric_version == "v1.5":
-            agreement = session.get(TemplateAgreement, (eval_set_id, submission_id))
+            agreement = session.get(TemplateAgreement, (eval_set_id, submission_id), populate_existing=True)
             if scoring_config and scoring_config.require_template_agreement and (agreement is None or not agreement.confirmed_by):
                 raise ScoringRejected("Cần thống nhất template trước khi chấm.")
             try:
